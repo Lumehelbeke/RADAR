@@ -72,13 +72,16 @@ li .c{font:600 15px Barlow;white-space:nowrap}
 .drawing .ctl,.drawing .gps{display:none}
 .free #plansec{display:none}.empty #nowwrap{display:none}
 .big2 button{min-height:52px;width:100%;margin-top:8px}
+.cutbar{position:absolute;left:8px;right:64px;bottom:8px;z-index:600;background:#13213af2;color:#fff;border-radius:12px;padding:8px;display:none;gap:8px;align-items:center}.cutting .cutbar{display:flex}.cutbar b{flex:1;font:600 14px Barlow}.cutbar button{min-height:42px;padding:0 12px;border-radius:9px;border:0;background:#2c3d5c;color:#fff;font:600 15px Barlow}
+.cutting .ctl{display:none}
 </style></head><body>
 <header><h1>RADAR</h1><span class="prog" id="tmr" style="display:none;background:#1f9d55;padding:2px 8px;border-radius:8px"></span><span class="prog" id="prog">–</span><div class="meter"><i id="mt" style="width:0"></i></div></header>
 <div class="pbar"><select id="psel" aria-label="Rada"></select><button id="pmenu" aria-label="Raja valikud">⋯</button></div>
 <div id="map"><div class="gps" id="gps">GPS: väljas</div>
 <div class="ctl"><button id="bg" title="GPS sisse/välja">📍</button><button id="bf" title="Jälgi mind">◎</button><button id="ba" title="Kogu ala">⤢</button><button id="bo" title="Lisa takistus">⚠</button></div>
 <div class="draw" id="drawbar"><b id="dinfo">Puuduta kaardil lõigu algust.</b><button id="dund">↶ Tagasi</button><button id="dfol" class="on">Järgi teid</button><button id="dcan">Lõpeta</button><button id="dok" class="go">Salvesta lõik</button></div>
-<div class="hint">Puuduta kaardil takistuse kohta</div></div>
+<div class="hint">Puuduta kaardil takistuse kohta</div>
+<div class="cutbar"><b id="cinfo"></b><button id="ccan">Tühista</button></div></div>
 <main>
 <section class="work" id="work"></section>
 <div id="plansec"><div id="nowwrap"><section class="now" id="now" style="margin-top:12px"></section>
@@ -98,6 +101,8 @@ li .c{font:600 15px Barlow;white-space:nowrap}
 <div class="dlg" id="pdlg"><div><h4 id="pdt">Rada</h4><div id="pdb"></div><div class="big2" id="pbtns"></div><button class="b" id="pcan" style="width:100%;margin-top:8px">Sulge</button></div></div>
 <div class="dlg" id="sdlg"><div><h4>Salvesta lõik</h4><input type="text" id="sname" placeholder="Lõigu nimi, nt Kase tee" maxlength="60"><p style="margin:4px 0;color:var(--mut)">Mitu korda lükata?</p><div class="chips" id="spass"><button data-k="1" class="on">1×</button><button data-k="2">2×</button><button data-k="3">3×</button><button data-k="4">4×</button></div><div class="row"><button class="b" id="scan">Tühista</button><button class="b p" id="sok">Salvesta</button></div></div></div>
 <div class="dlg" id="ndlg"><div><h4 id="ndt">Uus rada</h4><input type="text" id="nname" placeholder="Raja nimi, nt Harkujärve" maxlength="60"><div class="row"><button class="b" id="ncan">Tühista</button><button class="b p" id="nok">Loo</button></div></div></div>
+<div class="dlg" id="fdlg" style="align-items:flex-end"><div><h4>Otsi tänav</h4><input type="text" id="fst" placeholder="Tänav, nt Kase tee" maxlength="60"><input type="text" id="ftw" placeholder="Asula, nt Tabasalu" maxlength="60"><div class="row"><button class="b" id="fcan">Sulge</button><button class="b p" id="fgo">Otsi</button></div><div id="fres" style="margin-top:8px"></div></div></div>
+<div class="dlg" id="kdlg" style="align-items:flex-end"><div><h4>Lõik on poolitatud</h4><p style="color:var(--mut);margin:0 0 6px">Kaardil on <b style="color:#2563eb">sinine</b> ja <b style="color:#f08c00">oranž</b> osa. Mis alles jätta?</p><div class="big2"><button class="b" data-k="both">Mõlemad (kaks eraldi lõiku)</button><button class="b" data-k="1" style="border-color:#2563eb">Ainult sinine osa</button><button class="b" data-k="2" style="border-color:#f08c00">Ainult oranž osa</button></div></div></div>
 <script src="leaflet/leaflet.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>

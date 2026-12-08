@@ -63,13 +63,14 @@ $('nok').onclick=()=>{const name=$('nname').value.trim()||'Uus rada';const id='p
  if(newFrom){const g=simplify(newFrom.map(q=>[q[0],q[1]]),4);if(g.length>1){p.segs.s1={n:name,l:lenOf(g),g};p.plan.push({o:1,s:'s1',k:1,t:'Salvestatud sõidust.'})}}
  st.plans[id]=p;$('ndlg').classList.remove('on');planSelect();switchPlan(id);if(!newFrom)startDraw()};
 $('pmenu').onclick=()=>{const p=PL();$('pdt').textContent=p?p.name:'Vaba sõit';
- const b=[];if(p){b.push(['draw','Lisa lõike kaardil']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
+ const b=[];if(p){b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
  b.push(['new','＋ Uus rada']);
  $('pdb').innerHTML=p?`<p style="color:var(--mut);margin:0">${plan().length} lõiku · ${(plan().reduce((a,q)=>a+(SG()[q.s]?SG()[q.s].l:0),0)/1000).toFixed(1)} km</p>`:'<p style="color:var(--mut);margin:0">Kaart jälgib ainult sinu teekonda. Töö ja tööpäevik töötavad samamoodi.</p>';
  $('pbtns').innerHTML=b.map(([a,t])=>`<button class="b${a==='del'?'':''}" data-a="${a}" ${a==='del'?'style="color:var(--todo);border-color:var(--todo)"':''}>${t}</button>`).join('');$('pdlg').classList.add('on')};
 $('pcan').onclick=()=>$('pdlg').classList.remove('on');
 $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classList.remove('on');const p=PL();
  if(a==='draw')startDraw();
+ if(a==='find')openFind();
  if(a==='new')openNew();
  if(a==='ren'){$('ndt').textContent='Nimeta rada ümber';$('nname').value=p.name;$('ndlg').classList.add('on');$('nok').onclick=()=>{p.name=$('nname').value.trim()||p.name;$('ndlg').classList.remove('on');restoreNok();save();planSelect();render()}}
  if(a==='orig')ask('Taasta algne rada?','Järjekord, kordade arv ja kustutatud lõigud lähevad tagasi algseks. Tehtud märked jäävad alles.',()=>{p.plan=clone(BUILTIN[p.builtin].plan);delete p.extra;buildSamp();save();render()});
@@ -92,21 +93,22 @@ async function route(){const my=++dreq;if(dpts.length<2){dgeo=[];updDraw();retur
   if(my!==dreq)return;if(r.code!=='Ok')throw 0;dgeo=r.routes[0].geometry.coordinates.map(q=>[+q[1].toFixed(6),+q[0].toFixed(6)])}
  catch(e){if(my!==dreq)return;dgeo=dpts.slice();$('dinfo').textContent='Teed ei leitud (internet?), kasutan sirget joont.'}
  updDraw()}
-map.on('click',e=>{if(addMode){setAdd(false);openOb({la:e.latlng.lat,lo:e.latlng.lng,t:'muu',n:'',tmp:false});return}
+map.on('click',e=>{if(cutP){cutAt(e.latlng);return}if(addMode){setAdd(false);openOb({la:e.latlng.lat,lo:e.latlng.lng,t:'muu',n:'',tmp:false});return}
  if(!drawing)return;dpts.push([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)]);updDraw();route()});
 $('dund').onclick=()=>{dpts.pop();route();updDraw()};
 $('dfol').onclick=()=>{follow2=!follow2;route();updDraw()};
 $('dcan').onclick=()=>stopDraw();
-let spass=1;
+let spass=1,squeue=[];
 $('dok').onclick=()=>{const g=dgeo.length?dgeo:dpts;if(g.length<2){$('dinfo').textContent='Lisa vähemalt kaks punkti.';return}
  $('sname').value='';spass=1;for(const b of $('spass').children)b.classList.toggle('on',b.dataset.k==='1');$('sdlg').classList.add('on')};
 $('spass').onclick=e=>{const b=e.target.closest('button');if(!b)return;spass=+b.dataset.k;for(const x of $('spass').children)x.classList.toggle('on',x===b)};
-$('scan').onclick=()=>$('sdlg').classList.remove('on');
+$('scan').onclick=()=>{$('sdlg').classList.remove('on');squeue=[];if(!drawing){dgeo=[];drawLayer.clearLayers()}};
 $('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts).slice();
  const id='c'+Date.now(),name=$('sname').value.trim()||`Lõik ${plan().length+1}`;
  const tgt=p.builtin?(p.extra||(p.extra={})):S;tgt[id]={n:name,l:lenOf(g),g};
  const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push({o,s:id,k:spass,t:''});
- $('sdlg').classList.remove('on');dpts=[];dgeo=[];buildSamp();save();render();updDraw();$('dinfo').textContent=`Salvestatud: ${name}. Puuduta järgmise lõigu algust või vajuta „Lõpeta“.`};
+ while(squeue.length){const g2=squeue.shift(),id2='c'+Date.now()+'_'+squeue.length;tgt[id2]={n:name,l:lenOf(g2),g:g2};p.plan.push({o:Math.max(0,...plan().map(q=>q.o))+1,s:id2,k:spass,t:''})}
+ $('sdlg').classList.remove('on');dpts=[];dgeo=[];buildSamp();save();render();updDraw();if(!drawing)drawLayer.clearLayers();$('dinfo').textContent=`Salvestatud: ${name}. Puuduta järgmise lõigu algust või vajuta „Lõpeta“.`};
 // ---------- kaart + nimekiri ----------
 const segsAll=SG;
 function card(){const p=sel||nextP(),el=$('now');const S=segsAll();
@@ -116,10 +118,10 @@ function card(){const p=sel||nextP(),el=$('now');const S=segsAll();
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sg.l} m</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>`}
- <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}</div>`;
+ <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}<button class="b" id="cut" style="grid-column:1/-1">✂ Lõika või lühenda seda lõiku</button></div>`;
  $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
  $('un').onclick=()=>{if(!undo)return;const u=undo;undo=null;if(u.v)PL().done[u.o]=u.v;else delete PL().done[u.o];save();render()};
- $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));}
+ $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut').onclick=()=>startCut(p);}
 function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',PL().done[p.o]||0,how,PL().name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}}
 function mark(p,v){undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>undo.v)logEv(p,'käsitsi');if(samp[p.s])samp[p.s].hit.clear();save();
  if(PL().done[p.o]>=p.k){sel=null}render()}
@@ -237,6 +239,56 @@ async function sendSess(s){const d=new Date(s.start),tag=`${d.getFullYear()}-${S
  const f1=new File([gpxOf(s)],n1,{type:'application/gpx+xml'}),f2=new File([csvOf(s)],n2,{type:'text/csv'});
  try{if(navigator.canShare&&navigator.canShare({files:[f1,f2]})){await navigator.share({files:[f1,f2],title,text:title});return}}catch(e){if(e.name==='AbortError')return}
  for(const f of [f1,f2]){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);await new Promise(r=>setTimeout(r,400))}}
+// ---------- tänava otsing ----------
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\"]/g,'\\$&');
+function chains(ways){let rest=ways.map(w=>w.slice());const out=[];const eq=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+ while(rest.length){let c=rest.shift();let grew=true;while(grew){grew=false;for(let i=0;i<rest.length;i++){const w=rest[i];
+  if(eq(c[c.length-1],w[0])){c=c.concat(w.slice(1))}else if(eq(c[c.length-1],w[w.length-1])){c=c.concat(w.slice().reverse().slice(1))}
+  else if(eq(c[0],w[w.length-1])){c=w.slice(0,-1).concat(c)}else if(eq(c[0],w[0])){c=w.slice().reverse().slice(0,-1).concat(c)}else continue;
+  rest.splice(i,1);grew=true;break}}out.push(c)}return out.sort((a,b)=>lenOf(b)-lenOf(a))}
+let found=[];
+function openFind(){if(!PL())return;$('fres').innerHTML='';$('fst').value='';if(!$('ftw').value)$('ftw').value=st.lastTown||'';$('fdlg').classList.add('on');setTimeout(()=>$('fst').focus(),50)}
+$('fcan').onclick=()=>{$('fdlg').classList.remove('on');drawLayer.clearLayers()};
+$('fgo').onclick=async()=>{const s=$('fst').value.trim(),tw=$('ftw').value.trim();if(!s||!tw){$('fres').textContent='Kirjuta tänav ja asula.';return}
+ st.lastTown=tw;save();$('fres').textContent='Otsin…';
+ const base=reEsc(s).replace(/\s+(tee|tänav|tn|põik|maantee|mnt)$/i,'');
+ const q=`[out:json][timeout:25];area["name"~"^${reEsc(tw)}$",i]->.a;way(area.a)["highway"]["name"~"^${base}( tee| tänav| põik| maantee| allee| puiestee)?$",i];out geom;`;
+ try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)}).then(r=>r.json());
+  const ways=(r.elements||[]).filter(e=>e.geometry).map(e=>e.geometry.map(p=>[+p.lat.toFixed(6),+p.lon.toFixed(6)]));
+  if(!ways.length){$('fres').textContent='Sellist tänavat ei leitud. Kontrolli kirjapilti (nt „Kase tee“, „Tabasalu“).';return}
+  const nm=(r.elements.find(e=>e.tags&&e.tags.name)||{tags:{name:s}}).tags.name;found=chains(ways).map(g=>({n:nm,g}));
+  drawLayer.clearLayers();const cols=['#7c3aed','#0ea5e9','#f59e0b','#ec4899','#10b981'];found.forEach((f,i)=>L.polyline(f.g,{color:cols[i%5],weight:8,opacity:.9}).addTo(drawLayer));
+  map.fitBounds(L.latLngBounds([].concat(...found.map(f=>f.g))),{padding:[30,30]});
+  $('fres').innerHTML=`<p style="margin:6px 0;color:var(--mut)">Leitud: ${esc(nm)}${found.length>1?` – ${found.length} eraldi osa (värvid kaardil)`:''}</p>`+
+   (found.length>1?found.map((f,i)=>`<button class="b" data-i="${i}" style="width:100%;margin-top:6px;border-color:${cols[i%5]}">Lisa osa ${i+1} (${lenOf(f.g)} m)</button>`).join('')+`<button class="b p" data-i="all" style="width:100%;margin-top:6px">Lisa kõik osad</button>`
+   :`<button class="b p" data-i="0" style="width:100%;margin-top:6px">Lisa rajale (${lenOf(found[0].g)} m)</button>`)}
+ catch(e){$('fres').textContent='Otsing ebaõnnestus. Kas internet töötab?'}};
+$('fres').onclick=e=>{const i=e.target.dataset.i;if(i===undefined)return;$('fdlg').classList.remove('on');
+ const pick=i==='all'?found:[found[+i]];dgeo=pick[0].g;dpts=[];squeue=pick.slice(1).map(f=>f.g);
+ $('sname').value=pick[0].n;spass=1;for(const b of $('spass').children)b.classList.toggle('on',b.dataset.k==='1');$('sdlg').classList.add('on')};
+// ---------- lõikamine ----------
+let cutP=null,cutNew=null;
+const segStore=p=>p.builtin?(p.extra||(p.extra={})):(p.segs||(p.segs={}));
+function dropSeg(id){const p=PL();if(plan().some(q=>String(q.s)===String(id)))return;if(p.extra&&p.extra[id])delete p.extra[id];else if(!p.builtin&&p.segs)delete p.segs[id]}
+function startCut(p){cutP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta lõigul kohta, kust see pooleks lõigata.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
+function stopCut(){cutP=null;$('map').classList.remove('cutting')}
+$('ccan').onclick=()=>{stopCut();drawLayer.clearLayers()};
+function cutAt(ll){const p=cutP,sg=segsAll()[p.s];if(!sg)return stopCut();const G=sg.g.map(q=>m(q[0],q[1])),[x,y]=m(ll.lat,ll.lng);
+ let best=[1e9,0,0];for(let i=0;i<G.length-1;i++){const[a,b]=[G[i],G[i+1]],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((x-a[0])*dx+(y-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best[0])best=[d,i,t]}
+ if(best[0]>40){$('cinfo').textContent='See koht on lõigust liiga kaugel. Puuduta otse lõigu peal.';return}
+ const[,i,tt]=best,A=sg.g[i],B=sg.g[i+1],P=[+(A[0]+(B[0]-A[0])*tt).toFixed(6),+(A[1]+(B[1]-A[1])*tt).toFixed(6)];
+ const g1=sg.g.slice(0,i+1).concat([P]),g2=[P].concat(sg.g.slice(i+1));
+ if(lenOf(g1)<5||lenOf(g2)<5){$('cinfo').textContent='Liiga lõigu otsas. Puuduta natuke kaugemal.';return}
+ const pl=PL(),st2=segStore(pl),id1='c'+Date.now()+'a',id2='c'+Date.now()+'b';
+ st2[id1]={n:sg.n+' (1)',l:lenOf(g1),g:g1};st2[id2]={n:sg.n+' (2)',l:lenOf(g2),g:g2};
+ const mo=Math.max(0,...plan().map(q=>q.o)),ix=plan().indexOf(p),q1={o:mo+1,s:id1,k:p.k,t:p.t},q2={o:mo+2,s:id2,k:p.k,t:''};
+ plan().splice(ix,1,q1,q2);delete pl.done[p.o];dropSeg(p.s);stopCut();sel=null;cutNew=[q1,q2];buildSamp();save();render();
+ drawLayer.clearLayers();L.polyline(g1,{color:'#2563eb',weight:10,opacity:.9}).addTo(drawLayer);L.polyline(g2,{color:'#f08c00',weight:10,opacity:.9}).addTo(drawLayer);
+ $('kdlg').classList.add('on')}
+$('kdlg').onclick=e=>{const a=e.target.dataset.k;if(!a)return;$('kdlg').classList.remove('on');drawLayer.clearLayers();const[q1,q2]=cutNew;
+ const rm=a==='1'?q2:a==='2'?q1:null;if(rm){plan().splice(plan().indexOf(rm),1);dropSeg(rm.s)}
+ const keep=a==='2'?q2:q1;const sg=segsAll()[keep.s];if(rm&&sg)sg.n=sg.n.replace(/ \([12]\)$/,'');
+ buildSamp();save();render();focus(keep)};
 // ---------- start ----------
 planSelect();buildSamp();
 if(NAT&&NAT.isRunning())window.nativeGps('on');
