@@ -1,4 +1,7 @@
 name: Ehita APK
+concurrency:
+  group: build
+  cancel-in-progress: true
 on:
   push:
     branches: [main]
@@ -39,16 +42,16 @@ jobs:
       - name: Ehita
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Nimeta APK
-        run: cp app/build/outputs/apk/release/app-release.apk Lumetorje.apk
+        run: cp app/build/outputs/apk/release/app-release.apk RADAR.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Lumetorje-apk
-          path: Lumetorje.apk
+          name: RADAR-apk
+          path: RADAR.apk
       - name: Avalda allalaadimiseks
         uses: softprops/action-gh-release@v2
         with:
           tag_name: uusim
-          name: Lumetõrje – uusim versioon
-          body: "Laadi alla Lumetorje.apk ja ava see telefonis."
-          files: Lumetorje.apk
+          name: RADAR – uusim versioon
+          body: "Laadi alla RADAR.apk ja ava see telefonis."
+          files: RADAR.apk
           make_latest: true
