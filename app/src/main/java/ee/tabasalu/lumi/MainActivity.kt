@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -17,11 +18,15 @@ import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var startAfterPermission = false
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var pageReady = false
+    private var pendingImport: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,16 +39,74 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         web.settings.allowFileAccessFromFileURLs = true
         web.settings.userAgentString = web.settings.userAgentString + " TabasaluLumi/1"
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = cb
+                val pick = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+                return try { startActivityForResult(Intent.createChooser(pick, "Vali raja fail"), 7); true } catch (e: Exception) { fileCb = null; false }
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
                 if (u.scheme == "file") return false
                 startActivity(Intent(Intent.ACTION_VIEW, u)); return true
             }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pageReady = true
+                pendingImport?.let { pendingImport = null; deliverImport(it) }
+            }
         }
         web.addJavascriptInterface(Bridge(), "Native")
         web.loadUrl("file:///android_asset/www/index.html")
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7) {
+            val u = data?.data
+            fileCb?.onReceiveValue(if (resultCode == RESULT_OK && u != null) arrayOf(u) else null)
+            fileCb = null
+        }
+    }
+
+    private fun handleIntent(i: Intent?) {
+        if (i == null) return
+        try {
+            var text: String? = null
+            val uri: Uri? = when (i.action) {
+                Intent.ACTION_VIEW -> i.data
+                Intent.ACTION_SEND -> {
+                    @Suppress("DEPRECATION")
+                    val s = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                    if (s == null) text = i.getStringExtra(Intent.EXTRA_TEXT)
+                    s
+                }
+                else -> null
+            }
+            if (uri != null) {
+                text = contentResolver.openInputStream(uri)?.use { s -> s.readBytes().take(8_000_000).toByteArray().toString(Charsets.UTF_8) }
+            }
+            if (text != null && text.contains("radar")) {
+                i.action = null
+                if (pageReady) deliverImport(text) else pendingImport = text
+            }
+        } catch (e: Exception) {
+            js("window.nativeImportError&&window.nativeImportError(" + JSONObject.quote(e.message ?: "") + ")")
+        }
+    }
+
+    private fun deliverImport(text: String) {
+        js("window.nativeImport&&window.nativeImport(" + JSONObject.quote(text) + ")")
     }
 
     private fun hasLocation() = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
