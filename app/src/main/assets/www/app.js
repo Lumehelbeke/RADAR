@@ -253,10 +253,18 @@ $('fgo').onclick=async()=>{const s=$('fst').value.trim(),tw=$('ftw').value.trim(
  st.lastTown=tw;save();$('fres').textContent='Otsin…';
  const base=reEsc(s).replace(/\s+(tee|tänav|tn|põik|maantee|mnt)$/i,'');
  const q=`[out:json][timeout:25];area["name"~"^${reEsc(tw)}$",i]->.a;way(area.a)["highway"]["name"~"^${base}( tee| tänav| põik| maantee| allee| puiestee)?$",i];out geom;`;
- try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)}).then(r=>r.json());
-  const ways=(r.elements||[]).filter(e=>e.geometry).map(e=>e.geometry.map(p=>[+p.lat.toFixed(6),+p.lon.toFixed(6)]));
-  if(!ways.length){$('fres').textContent='Sellist tänavat ei leitud. Kontrolli kirjapilti (nt „Kase tee“, „Tabasalu“).';return}
-  const nm=(r.elements.find(e=>e.tags&&e.tags.name)||{tags:{name:s}}).tags.name;found=chains(ways).map(g=>({n:nm,g}));
+ let ways=[],nm=s;
+ const nom=async q=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=40&countrycodes=ee&polygon_geojson=1&q='+encodeURIComponent(q)).then(r=>r.json());
+  const tl=tw.toLowerCase();return r.filter(x=>x.class==='highway'&&x.geojson&&x.display_name.toLowerCase().includes(tl))};
+ try{let res=await nom(s+', '+tw);const b2=s.replace(/\s+(tee|tänav|tn|põik|maantee|mnt)$/i,'');if(!res.length&&b2!==s){await new Promise(r=>setTimeout(r,1100));res=await nom(b2+', '+tw)}
+  for(const x of res){const G=x.geojson;const ls=G.type==='LineString'?[G.coordinates]:G.type==='MultiLineString'?G.coordinates:[];for(const l of ls)ways.push(l.map(c=>[+c[1].toFixed(6),+c[0].toFixed(6)]))}
+  if(res.length)nm=res[0].name||res[0].display_name.split(',')[0]}catch(e){}
+ if(!ways.length){try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)}).then(r=>r.json());
+  ways=(r.elements||[]).filter(e=>e.geometry).map(e=>e.geometry.map(p=>[+p.lat.toFixed(6),+p.lon.toFixed(6)]));const el=(r.elements||[]).find(e=>e.tags&&e.tags.name);if(el)nm=el.tags.name}catch(e){}}
+ {const seen=new Set();ways=ways.filter(w=>{const k=JSON.stringify(w);if(seen.has(k))return false;seen.add(k);return true})}
+ try{
+  if(!ways.length){$('fres').textContent='Sellist tänavat ei leitud (või internet puudub). Kontrolli kirjapilti, nt „Kase tee“ ja „Tabasalu“.';return}
+  found=chains(ways).map(g=>({n:nm,g}));
   drawLayer.clearLayers();const cols=['#7c3aed','#0ea5e9','#f59e0b','#ec4899','#10b981'];found.forEach((f,i)=>L.polyline(f.g,{color:cols[i%5],weight:8,opacity:.9}).addTo(drawLayer));
   map.fitBounds(L.latLngBounds([].concat(...found.map(f=>f.g))),{padding:[30,30]});
   $('fres').innerHTML=`<p style="margin:6px 0;color:var(--mut)">Leitud: ${esc(nm)}${found.length>1?` – ${found.length} eraldi osa (värvid kaardil)`:''}</p>`+
