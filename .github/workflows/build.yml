@@ -1,0 +1,55 @@
+name: Ehita APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Allkirjastamise võti (luuakse esimesel korral ja salvestatakse hoidlasse)
+        run: |
+          if [ ! -f app/lumi.keystore ]; then
+            keytool -genkeypair -keystore app/lumi.keystore -storepass tabasalu -keypass tabasalu -alias lumi -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tabasalu lumetorje"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add app/lumi.keystore
+            git commit -m "Lisa allkirjastamise võti"
+            git push
+          fi
+      - name: Lae Leaflet
+        run: |
+          mkdir -p app/src/main/assets/www/leaflet/images
+          base=https://unpkg.com/leaflet@1.9.4/dist
+          curl -fsSL $base/leaflet.js  -o app/src/main/assets/www/leaflet/leaflet.js
+          curl -fsSL $base/leaflet.css -o app/src/main/assets/www/leaflet/leaflet.css
+          for f in marker-icon.png marker-icon-2x.png marker-shadow.png layers.png layers-2x.png; do
+            curl -fsSL $base/images/$f -o app/src/main/assets/www/leaflet/images/$f
+          done
+      - name: Ehita
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Nimeta APK
+        run: cp app/build/outputs/apk/release/app-release.apk Lumetorje.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumetorje-apk
+          path: Lumetorje.apk
+      - name: Avalda allalaadimiseks
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: uusim
+          name: Lumetõrje – uusim versioon
+          body: "Laadi alla Lumetorje.apk ja ava see telefonis."
+          files: Lumetorje.apk
+          make_latest: true
