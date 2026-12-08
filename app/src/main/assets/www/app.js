@@ -63,14 +63,16 @@ $('nok').onclick=()=>{const name=$('nname').value.trim()||'Uus rada';const id='p
  if(newFrom){const g=simplify(newFrom.map(q=>[q[0],q[1]]),4);if(g.length>1){p.segs.s1={n:name,l:lenOf(g),g};p.plan.push({o:1,s:'s1',k:1,t:'Salvestatud sõidust.'})}}
  st.plans[id]=p;$('ndlg').classList.remove('on');planSelect();switchPlan(id);if(!newFrom)startDraw()};
 $('pmenu').onclick=()=>{const p=PL();$('pdt').textContent=p?p.name:'Vaba sõit';
- const b=[];if(p){b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
- b.push(['new','＋ Uus rada']);
+ const b=[];if(p){b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['share','Jaga rada (saada fail)']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
+ b.push(['imp','Ava saadetud raja fail']);b.push(['new','＋ Uus rada']);
  $('pdb').innerHTML=p?`<p style="color:var(--mut);margin:0">${plan().length} lõiku · ${(plan().reduce((a,q)=>a+(SG()[q.s]?SG()[q.s].l:0),0)/1000).toFixed(1)} km</p>`:'<p style="color:var(--mut);margin:0">Kaart jälgib ainult sinu teekonda. Töö ja tööpäevik töötavad samamoodi.</p>';
  $('pbtns').innerHTML=b.map(([a,t])=>`<button class="b${a==='del'?'':''}" data-a="${a}" ${a==='del'?'style="color:var(--todo);border-color:var(--todo)"':''}>${t}</button>`).join('');$('pdlg').classList.add('on')};
 $('pcan').onclick=()=>$('pdlg').classList.remove('on');
 $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classList.remove('on');const p=PL();
  if(a==='draw')startDraw();
  if(a==='find')openFind();
+ if(a==='share')sharePlan();
+ if(a==='imp')$('impf').click();
  if(a==='new')openNew();
  if(a==='ren'){$('ndt').textContent='Nimeta rada ümber';$('nname').value=p.name;$('ndlg').classList.add('on');$('nok').onclick=()=>{p.name=$('nname').value.trim()||p.name;$('ndlg').classList.remove('on');restoreNok();save();planSelect();render()}}
  if(a==='orig')ask('Taasta algne rada?','Järjekord, kordade arv ja kustutatud lõigud lähevad tagasi algseks. Tehtud märked jäävad alles.',()=>{p.plan=clone(BUILTIN[p.builtin].plan);delete p.extra;buildSamp();save();render()});
@@ -297,6 +299,31 @@ $('kdlg').onclick=e=>{const a=e.target.dataset.k;if(!a)return;$('kdlg').classLis
  const rm=a==='1'?q2:a==='2'?q1:null;if(rm){plan().splice(plan().indexOf(rm),1);dropSeg(rm.s)}
  const keep=a==='2'?q2:q1;const sg=segsAll()[keep.s];if(rm&&sg)sg.n=sg.n.replace(/ \([12]\)$/,'');
  buildSamp();save();render();focus(keep)};
+// ---------- raja jagamine ----------
+function sharePlan(){const p=PL();if(!p)return;if(!p.sid)p.sid=p.builtin||('r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));save();
+ const S=SG(),used={};for(const q of p.plan)if(S[q.s])used[q.s]=p.builtin&&BUILTIN[p.builtin].segs[q.s]?null:S[q.s];
+ const done={};for(const q of p.plan)if(p.done[q.o])done[q.s]=p.done[q.o];
+ const data={radar:1,sid:p.sid,name:p.name,builtin:p.builtin||null,segs:used,plan:p.plan.map(q=>({s:q.s,k:q.k,t:q.t})),done,obs:p.obs,at:Date.now()};
+ const txt=JSON.stringify(data),fn='RADAR_'+p.name.replace(/[^\wäöüõšžÄÖÜÕŠŽ-]+/g,'_')+'.json';
+ if(NAT){NAT.share(JSON.stringify([{name:fn,content:txt}]),`RADAR rada: ${p.name}`);return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function importPlan(txt){let d;try{d=JSON.parse(txt)}catch(e){ask('Vigane fail','See fail ei ole RADAR-i rada.',null);return}
+ if(!d||d.radar!==1||!Array.isArray(d.plan)){ask('Vigane fail','See fail ei ole RADAR-i rada.',null);return}
+ let id=Object.keys(st.plans).find(k=>st.plans[k].sid===d.sid||(d.builtin&&st.plans[k].builtin===d.builtin));let isNew=false;
+ if(!id){if(d.builtin&&BUILTIN[d.builtin]){id=d.builtin;st.plans[id]=newBuiltin(d.builtin)}else{id='p'+Date.now();st.plans[id]={name:d.name,segs:{},plan:[],done:{},obs:[]};isNew=true}}
+ const p=st.plans[id];p.sid=d.sid;const store=p.builtin?(p.extra||(p.extra={})):(p.segs||(p.segs={}));
+ const have=s=>p.builtin&&BUILTIN[p.builtin].segs[s]?true:!!store[s];
+ let nSeg=0,nDone=0,nObs=0;
+ for(const it of d.plan){const sid=String(it.s);let loc=p.plan.find(q=>String(q.s)===sid);
+  if(!loc){const g=d.segs[sid];if(!have(sid)){if(!g)continue;store[sid]=g}
+   loc={o:Math.max(0,...p.plan.map(q=>q.o))+1,s:isNaN(+sid)||!p.builtin?sid:+sid,k:it.k||1,t:it.t||''};p.plan.push(loc);nSeg++}
+  const dv=d.done[sid]||0;if(dv>(p.done[loc.o]||0)){p.done[loc.o]=Math.min(dv,loc.k);nDone++}}
+ for(const o of d.obs||[])if(o&&o.id&&!p.obs.some(x=>x.id===o.id)){p.obs.push(o);nObs++}
+ save();planSelect();switchPlan(id);
+ ask(isNew?'Uus rada lisatud':'Rada uuendatud',isNew?`„${p.name}“: ${p.plan.length} lõiku, ${p.obs.length} takistust.`:`„${p.name}“: ${nSeg} uut lõiku, ${nDone} uut tehtud märget, ${nObs} uut takistust.`,null)}
+window.nativeImport=txt=>importPlan(txt);
+window.nativeImportError=m=>ask('Faili ei saanud avada',String(m||''),null);
+$('impf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importPlan(r.result);r.readAsText(f);e.target.value=''};
 // ---------- start ----------
 planSelect();buildSamp();
 if(NAT&&NAT.isRunning())window.nativeGps('on');
