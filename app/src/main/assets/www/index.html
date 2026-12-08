@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="et"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13213a">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Tabasalu lumetõrje</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#0f1b2d;--mut:#5a6878;--line:#d5dde6;--bar:#13213a;--todo:#d1352b;--part:#f08c00;--done:#1f9d55;--hi:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1622;--card:#18243a;--ink:#e8eef6;--mut:#9fb0c4;--line:#2a3a52}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--bar);color:#fff;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font:700 22px/1.05 "Barlow Condensed",sans-serif;margin:0;flex:1}
+.prog{font:600 14px Barlow;white-space:nowrap}
+.meter{height:6px;background:#2c3d5c;width:100%;border-radius:3px;overflow:hidden}.meter i{display:block;height:100%;background:var(--done);transition:width .3s}
+#map{height:56vh;min-height:320px;position:relative}
+.ctl{position:absolute;right:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:6px}
+.ctl button{width:46px;height:46px;border-radius:10px;border:0;background:#fff;color:#13213a;font:700 20px Barlow;box-shadow:0 1px 4px #0005}
+.ctl button.on{background:var(--hi);color:#fff}.ctl button.warn{background:var(--part);color:#fff}
+.gps{position:absolute;left:10px;top:10px;z-index:500;background:#13213aee;color:#fff;padding:6px 10px;border-radius:10px;font:600 13px Barlow;max-width:60%}
+.hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:500;background:#13213a;color:#fff;padding:8px 12px;border-radius:10px;font-weight:600;display:none}.adding .hint{display:block}
+main{padding:12px;max-width:760px;margin:0 auto}
+.now{background:var(--card);border-radius:14px;padding:14px;box-shadow:0 1px 3px #0002;border-left:6px solid var(--hi)}
+.now .ord{font:700 15px Barlow;color:var(--mut)}
+.now h2{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:2px 0 6px}
+.now p{margin:0 0 8px;color:var(--mut)}
+.dots{display:flex;gap:6px;margin:6px 0 4px;align-items:center}.dots i{width:22px;height:22px;border-radius:50%;border:2px solid var(--part)}.dots i.f{background:var(--part)}.dots.ok i{border-color:var(--done)}.dots.ok i.f{background:var(--done)}
+.cov{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 12px}.cov i{display:block;height:100%;background:var(--hi)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row .p{grid-column:1/-1}
+button.b{min-height:48px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 16px Barlow;cursor:pointer}
+button.p{background:var(--hi);border-color:var(--hi);color:#fff;font-size:20px;min-height:56px}
+button.g{background:var(--done);border-color:var(--done);color:#fff}
+button:disabled{opacity:.45}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px;align-items:center}
+.tools h3{flex:1 0 100%;margin:0;font:700 22px "Barlow Condensed",sans-serif}
+.sw2{display:flex;align-items:center;gap:8px;background:var(--card);padding:10px 12px;border-radius:12px;margin-top:10px}.sw2 input{width:24px;height:24px}
+ol{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--card)}
+li:first-child{border-radius:12px 12px 0 0}li:last-child{border-radius:0 0 12px 12px;border:0}
+li.sel{outline:3px solid var(--hi);outline-offset:-3px}
+li .n{font:700 18px "Barlow Condensed";width:28px;text-align:right;color:var(--mut)}
+li .sw{width:8px;align-self:stretch;border-radius:4px;background:var(--todo)}
+li.part .sw{background:var(--part)}li.done .sw{background:var(--done)}li.done .nm{text-decoration:line-through;color:var(--mut)}
+li .nm{flex:1;cursor:pointer}li .nm small{display:block;color:var(--mut);font-size:13px}
+li .c{font:600 15px Barlow;white-space:nowrap}
+.ed{display:none;gap:4px}.editing .ed{display:flex;flex-wrap:wrap}.editing li{flex-wrap:wrap}.editing li .nm small{display:none}.editing li .c{display:none}
+@media(max-width:600px){.editing .ed{flex-basis:100%;padding-left:46px}}
+.ed button{min-width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:700 16px Barlow;padding:0 8px}
+.ed span{min-width:28px;text-align:center;align-self:center;font-weight:600}
+#obl li .ic{width:28px;height:28px;border-radius:50%;background:var(--part);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}#obl li.tmp .ic{background:#7c5cff}
+.dlg{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;padding:20px;z-index:2000}
+.dlg.on{display:flex}.dlg>div{background:var(--card);border-radius:14px;padding:18px;max-width:380px;width:100%}
+.dlg h4{margin:0 0 8px;font:700 22px "Barlow Condensed"}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{min-height:40px;padding:0 12px;border-radius:20px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Barlow}.chips button.on{border-color:var(--part);background:var(--part);color:#fff}
+.dlg input[type=text]{width:100%;font:16px Barlow;padding:10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);margin:4px 0 10px}
+.dlg label{display:flex;gap:8px;align-items:center;margin-bottom:12px}.dlg label input{width:22px;height:22px}
+.work{background:var(--card);border-radius:14px;padding:14px;display:grid;gap:10px}
+.work .big{font:700 34px "Barlow Condensed";font-variant-numeric:tabular-nums}
+#hist li{flex-wrap:wrap}#hist li .bt{display:flex;gap:6px;flex-basis:100%;padding-left:4px}#hist li .bt button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Barlow}
+.note{color:var(--mut);font-size:13px;margin:18px 0 30px}
+.num{background:#fff;border:2px solid #13213a;border-radius:50%;width:24px!important;height:24px!important;margin:-12px 0 0 -12px!important;display:grid;place-items:center;font:700 13px Barlow;color:#13213a}
+.ob{width:30px!important;height:30px!important;margin:-15px 0 0 -15px!important}
+.me{width:22px!important;height:22px!important;margin:-11px 0 0 -11px!important;border-radius:50%;background:#2563eb;border:4px solid #fff;box-shadow:0 0 0 2px #2563eb88,0 1px 6px #0006}
+</style></head><body>
+<header><h1>Tabasalu lumetõrje</h1><span class="prog" id="tmr" style="display:none;background:#1f9d55;padding:2px 8px;border-radius:8px"></span><span class="prog" id="prog">–</span><div class="meter"><i id="mt" style="width:0"></i></div></header>
+<div id="map"><div class="gps" id="gps">GPS: väljas</div>
+<div class="ctl"><button id="bg" title="GPS sisse/välja">📍</button><button id="bf" title="Jälgi mind">◎</button><button id="ba" title="Kogu ala">⤢</button><button id="bo" title="Lisa takistus">⚠</button></div>
+<div class="hint">Puuduta kaardil takistuse kohta</div></div>
+<main>
+<section class="work" id="work"></section>
+<section class="now" id="now" style="margin-top:12px"></section>
+<label class="sw2"><input type="checkbox" id="auto" checked> Loe läbimisi automaatselt GPS-i järgi</label>
+<div class="tools"><h3>Järjekord</h3><button class="b" id="edit">Muuda järjekorda</button><button class="b" id="reset">Uus lumesadu</button><button class="b" id="orig" style="display:none">Algne järjekord</button></div>
+<ol id="list"></ol>
+<div class="tools"><h3>Takistused</h3><button class="b" id="oa2">Lisa kaardilt</button><button class="b" id="oa3">Lisa minu asukohta</button></div>
+<ol id="obl"></ol>
+<div class="tools"><h3>Tööpäevik</h3><button class="b" id="trc">Kustuta kaardilt sõidujälg</button></div>
+<ol id="hist"></ol>
+<p class="note">„Alusta tööd“ lülitab GPS-i sisse. Sõit salvestub ka siis, kui ekraan on lukus – teavitusribal on siis kiri „Sõitu salvestatakse“. Kui avad rakenduse uuesti, loetakse vahepealne sõit sisse ja läbimised arvestatakse automaatselt (lõik loetakse läbituks, kui vähemalt 80% sellest on sõidetud). „Lõpeta töö“ salvestab korra tööpäevikusse.</p>
+</main>
+<div class="dlg" id="dlg"><div><h4 id="dt"></h4><p id="dm"></p><div class="row"><button class="b" id="dn">Tühista</button><button class="b" id="dy">Jah</button></div></div></div>
+<div class="dlg" id="mdlg"><div><h4 id="mt2">Tõsta</h4><div class="chips"><button id="m1">Esimeseks</button><button id="mn">Järgmiseks</button><button id="ml">Viimaseks</button></div><p style="margin:8px 0 0;color:var(--mut)">Või uus järjekorranumber:</p><input type="text" inputmode="numeric" id="mnum" placeholder="nt 3"><div class="row"><button class="b" id="mcan">Tühista</button><button class="b" id="mok">Tõsta</button></div></div></div>
+<div class="dlg" id="odlg"><div><h4 id="ot">Takistus</h4><div class="chips" id="och"></div><input type="text" id="onote" placeholder="Märkus (nt kõrge äärekivi paremal)" maxlength="120"><label><input type="checkbox" id="otmp"> Ajutine – kustub uue lumesajuga</label><div class="row"><button class="b" id="odel">Kustuta</button><button class="b" id="ocan">Tühista</button><button class="b p" id="osave">Salvesta</button></div></div></div>
+<script src="leaflet/leaflet.js"></script>
+<script>
+{
+const DATA={"segs":{"1":{"n":"Kodu","l":316,"g":[[59.431653,24.533603],[59.431581,24.533533],[59.431554,24.533515],[59.43133,24.533232],[59.431249,24.533073],[59.431186,24.532808],[59.431141,24.532632],[59.430898,24.532226],[59.430817,24.532084],[59.43062,24.532067],[59.430557,24.532067],[59.430449,24.531996],[59.430126,24.531696],[59.43,24.531554],[59.429883,24.531484],[59.429209,24.531448]]},"2":{"n":"Kodu põik","l":98,"g":[[59.430817,24.532084],[59.430844,24.531978],[59.430853,24.531943],[59.431114,24.530459]]},"3":{"n":"Kolde","l":272,"g":[[59.431949,24.526927],[59.43212,24.526361],[59.432183,24.526026],[59.432183,24.525867],[59.43212,24.525743],[59.432039,24.525602],[59.432012,24.525478],[59.432012,24.525372],[59.432057,24.525213],[59.432407,24.524313],[59.432758,24.522776]]},"4":{"n":"Kooli","l":442,"g":[[59.425643,24.543689],[59.425679,24.543547],[59.425751,24.543335],[59.425796,24.543176],[59.425886,24.542894],[59.425949,24.542717],[59.426577,24.540739],[59.426613,24.540615],[59.426802,24.540032],[59.426982,24.539414],[59.427116,24.538884],[59.427233,24.538549],[59.427287,24.538284],[59.427332,24.538072],[59.427359,24.537807],[59.427368,24.537471],[59.427377,24.537083],[59.427377,24.536924],[59.427386,24.5368]]},"5":{"n":"Kuusiku","l":495,"g":[[59.429209,24.531448],[59.429227,24.531095],[59.429344,24.529841],[59.429353,24.52977],[59.429344,24.529664],[59.429308,24.529558],[59.429272,24.529505],[59.429236,24.529488],[59.429192,24.529452],[59.429021,24.529364],[59.428886,24.529311],[59.42876,24.529276],[59.428626,24.529223],[59.428428,24.529135],[59.428257,24.529064],[59.428114,24.529046],[59.42788,24.529011],[59.427593,24.528976],[59.427521,24.528976],[59.427359,24.528976],[59.427224,24.529011],[59.427143,24.529046],[59.426766,24.52917],[59.426676,24.529205],[59.426577,24.529241],[59.426434,24.529205],[59.426308,24.529082],[59.426092,24.52864],[59.426029,24.528534]]},"6":{"n":"Kuusiku","l":71,"g":[[59.428257,24.529064],[59.42823,24.530318]]},"7":{"n":"Käbi tee","l":425,"g":[[59.436504,24.529223],[59.435659,24.528075],[59.435614,24.528004],[59.43486,24.527015],[59.434824,24.526962],[59.434204,24.526114],[59.4338,24.525567],[59.433503,24.525143],[59.43336,24.524966]]},"8":{"n":"Käspre tee","l":179,"g":[[59.431734,24.537047],[59.431698,24.537295],[59.431653,24.537489],[59.4315,24.538054],[59.431294,24.538884],[59.43106,24.53975],[59.431006,24.539856]]},"9":{"n":"Käspre tee","l":91,"g":[[59.431294,24.538884],[59.431249,24.538849],[59.430701,24.538354],[59.430557,24.538196]]},"10":{"n":"Kõrvaltee (Kooli juures)","l":80,"g":[[59.426739,24.54164],[59.427458,24.541763]]},"11":{"n":"Kõrvaltee (Kooli juures)","l":110,"g":[[59.426577,24.540739],[59.426649,24.540827],[59.426757,24.540916],[59.426919,24.540721],[59.426991,24.540721],[59.427063,24.540739],[59.427386,24.540792],[59.427512,24.540827]]},"12":{"n":"Kõrvaltee (Kooli juures)","l":222,"g":[[59.426173,24.544554],[59.426236,24.544377],[59.42655,24.543406],[59.426649,24.54307],[59.426703,24.542735],[59.426721,24.542117],[59.42673,24.541887],[59.426739,24.54164],[59.426748,24.541234],[59.426757,24.540916]]},"13":{"n":"Kõrvaltee (Kuusiku juures)","l":46,"g":[[59.42876,24.529276],[59.428751,24.530088]]},"14":{"n":"Kõrvaltee (Kuusiku juures)","l":49,"g":[[59.428096,24.529417],[59.428114,24.529046],[59.428123,24.528552]]},"15":{"n":"Kõrvaltee (Kuusiku juures)","l":61,"g":[[59.427593,24.528976],[59.427602,24.530053]]},"16":{"n":"Kõrvaltee (Kuusiku juures)","l":53,"g":[[59.427143,24.529046],[59.427152,24.529982]]},"17":{"n":"Kõrvaltee (Lasteaia juures)","l":179,"g":[[59.430225,24.53922],[59.429775,24.540068],[59.429793,24.540103],[59.42982,24.540174],[59.42982,24.540227],[59.429587,24.540739],[59.429407,24.541181],[59.429308,24.541445],[59.42929,24.541498],[59.429272,24.541587]]},"18":{"n":"Kõrvaltee (Lasteaia juures)","l":47,"g":[[59.42859,24.540863],[59.428536,24.54081],[59.428482,24.540792],[59.428437,24.540827],[59.428419,24.54088],[59.42841,24.540986],[59.428419,24.541092],[59.428491,24.541269]]},"19":{"n":"Kõrvaltee (Lehe tee juures)","l":92,"g":[[59.432587,24.531607],[59.433063,24.530283]]},"20":{"n":"Kõrvaltee (Mere tee juures)","l":156,"g":[[59.431527,24.523218],[59.431527,24.523518],[59.431527,24.523924],[59.431527,24.524171],[59.431482,24.524419],[59.431482,24.524595],[59.431446,24.524913],[59.431042,24.525567]]},"21":{"n":"Kõrvaltee (Nooruse juures)","l":215,"g":[[59.427377,24.536465],[59.42735,24.536306],[59.427332,24.53627],[59.427179,24.535917],[59.427072,24.535528],[59.427036,24.535334],[59.427027,24.53514],[59.427054,24.534946],[59.427089,24.534804],[59.42717,24.534734],[59.427269,24.534734],[59.427431,24.534751],[59.427584,24.534751],[59.427646,24.534769],[59.427907,24.534804],[59.428051,24.534822]]},"22":{"n":"Kõrvaltee (Punga tee juures)","l":47,"g":[[59.432192,24.534963],[59.431949,24.535634]]},"23":{"n":"Kõrvaltee (Taumi tee juures)","l":90,"g":[[59.432264,24.519473],[59.432282,24.519561],[59.432327,24.519685],[59.43256,24.520056],[59.432668,24.520338],[59.43274,24.52055],[59.432794,24.520656]]},"24":{"n":"Kõrvaltee (Vahtra juures)","l":153,"g":[[59.426784,24.531731],[59.426766,24.532031],[59.426766,24.534027],[59.426784,24.534221],[59.426784,24.534292],[59.426748,24.534327],[59.426721,24.534345]]},"25":{"n":"Lasteaia","l":62,"g":[[59.429218,24.541587],[59.429272,24.541587],[59.429659,24.54171],[59.429713,24.541728],[59.429766,24.541746]]},"26":{"n":"Lasteaia","l":227,"g":[[59.429218,24.537012],[59.429218,24.537118],[59.429156,24.537418],[59.428994,24.538001],[59.42885,24.538443],[59.428823,24.538549],[59.428769,24.53869],[59.428706,24.538867],[59.428644,24.539061],[59.428626,24.539149],[59.428626,24.539238],[59.428653,24.539873],[59.428626,24.540704]]},"27":{"n":"Lasteaia","l":105,"g":[[59.428464,24.541357],[59.428464,24.541375],[59.428401,24.541604],[59.428293,24.542064],[59.428293,24.542187],[59.428329,24.542276],[59.428464,24.542452],[59.428679,24.542735]]},"28":{"n":"Lauka tee","l":245,"g":[[59.421448,24.542982],[59.421556,24.5427],[59.421601,24.542488],[59.421619,24.54217],[59.421619,24.541534],[59.421619,24.541269],[59.421619,24.54005],[59.4217,24.539838],[59.421852,24.539503],[59.421996,24.539149],[59.422041,24.539043]]},"29":{"n":"Lehe tee","l":401,"g":[[59.435075,24.53514],[59.434653,24.534504],[59.433521,24.532897],[59.433036,24.532226],[59.432857,24.531978],[59.432587,24.531607],[59.432291,24.531254],[59.432282,24.531236],[59.432273,24.531219],[59.432138,24.53106]]},"30":{"n":"Liiviku tee","l":218,"g":[[59.431006,24.522211],[59.431374,24.5232],[59.431428,24.523253],[59.431491,24.523253],[59.431527,24.523218],[59.431842,24.522582],[59.431671,24.521875],[59.431392,24.522193]]},"31":{"n":"Looduse","l":331,"g":[[59.43265,24.542858],[59.432686,24.542735],[59.434303,24.538143],[59.43433,24.538037]]},"32":{"n":"Mere tee","l":536,"g":[[59.432614,24.528004],[59.432506,24.527933],[59.432273,24.527722],[59.432183,24.52758],[59.432093,24.52728],[59.431976,24.526997],[59.431949,24.526927],[59.431042,24.525567],[59.430341,24.524489],[59.430296,24.524383],[59.430287,24.524277],[59.430287,24.524171],[59.430602,24.523429],[59.430997,24.52237],[59.431006,24.522211],[59.430979,24.522087],[59.430826,24.521787],[59.43071,24.521504]]},"33":{"n":"Mere põik","l":108,"g":[[59.430296,24.524383],[59.430063,24.524224],[59.429937,24.524101],[59.429829,24.523889],[59.429722,24.523677],[59.429641,24.523518],[59.429623,24.523465],[59.429533,24.52327]]},"34":{"n":"Märgitud lõik (Papli tee juures)","l":357,"g":[[59.432749,24.528181],[59.432749,24.528181],[59.43283,24.528304],[59.432964,24.528463],[59.433063,24.528605],[59.433171,24.528746],[59.433297,24.528887],[59.433405,24.529029],[59.433512,24.52917],[59.433638,24.529329],[59.433764,24.529505],[59.433809,24.529541],[59.43406,24.529876],[59.43406,24.529876],[59.434123,24.53],[59.434231,24.530088],[59.434357,24.530265],[59.434465,24.530424],[59.434563,24.530548],[59.434671,24.530671],[59.434779,24.53083],[59.434905,24.530989],[59.435013,24.53113],[59.43512,24.531272],[59.435246,24.531448],[59.435372,24.53159],[59.435417,24.531643]]},"35":{"n":"Möldri tee","l":107,"g":[[59.434177,24.513927],[59.434536,24.512178]]},"36":{"n":"Mürsiku","l":431,"g":[[59.425014,24.536553],[59.425032,24.536677],[59.42505,24.536888],[59.425041,24.537754],[59.425041,24.538266],[59.425032,24.538354],[59.425023,24.538443],[59.424996,24.538531],[59.424889,24.539008],[59.424709,24.539114],[59.424574,24.539485],[59.424386,24.539979],[59.424368,24.540032],[59.424314,24.539962],[59.423811,24.539326],[59.423604,24.539043],[59.423137,24.538425],[59.423002,24.538249],[59.422966,24.538037],[59.422939,24.537913]]},"37":{"n":"Nooruse","l":1012,"g":[[59.430773,24.537365],[59.430638,24.537242],[59.430512,24.537242],[59.430252,24.537224],[59.430207,24.537206],[59.429991,24.537171],[59.429739,24.537118],[59.429344,24.537047],[59.429218,24.537012],[59.429039,24.536977],[59.428913,24.536941],[59.428751,24.53703],[59.42867,24.537012],[59.428581,24.536994],[59.428446,24.536871],[59.427826,24.536747],[59.427781,24.536747],[59.427593,24.536694],[59.427512,24.536677],[59.427476,24.536659],[59.427314,24.536588],[59.427269,24.536535],[59.426577,24.5365],[59.425967,24.536465],[59.425661,24.536447],[59.425293,24.536465],[59.425077,24.536518],[59.425014,24.536553],[59.424951,24.536588],[59.424646,24.536765],[59.424206,24.537083],[59.422939,24.537913],[59.422598,24.538143],[59.422517,24.538231],[59.422436,24.538319],[59.42231,24.538566],[59.422194,24.538867],[59.422149,24.538973],[59.422104,24.539132]]},"38":{"n":"Oldekopi tee","l":214,"g":[[59.436728,24.524948],[59.436207,24.52645],[59.435722,24.527863],[59.435659,24.527969],[59.435614,24.528004]]},"39":{"n":"Punga põik","l":62,"g":[[59.432282,24.535087],[59.432596,24.534186]]},"40":{"n":"Punga tee","l":386,"g":[[59.431536,24.534115],[59.431662,24.534221],[59.431788,24.534416],[59.432192,24.534963],[59.432282,24.535087],[59.432372,24.535228],[59.432632,24.535564],[59.432928,24.535952],[59.433054,24.536129],[59.433737,24.537065],[59.434294,24.537772],[59.434321,24.537913],[59.43433,24.538037]]},"41":{"n":"Ranna tee","l":1054,"g":[[59.42943,24.54752],[59.42929,24.54747],[59.42925,24.54746],[59.42893,24.54734],[59.42878,24.54726],[59.42867,24.5472],[59.4283,24.54698],[59.42813,24.54688],[59.42804,24.54683],[59.42791,24.54676],[59.42785,24.54677],[59.4277,24.54673],[59.42747,24.5466],[59.42734,24.54647],[59.42723,24.54636],[59.4269,24.54589],[59.42676,24.54565],[59.42674,24.54554],[59.4265,24.54514],[59.42638,24.54493],[59.42617,24.54455],[59.42576,24.54382],[59.42564,24.54368],[59.42504,24.54302],[59.42484,24.54279],[59.42477,24.5427],[59.4247,24.54262],[59.42443,24.54229],[59.42405,24.54181],[59.42399,24.54173],[59.42388,24.54161],[59.42367,24.54134],[59.42334,24.54093],[59.42323,24.54079],[59.42274,24.54018],[59.42263,24.54003],[59.42244,24.53974],[59.4221,24.53913],[59.42204,24.53905],[59.42175,24.53856],[59.42155,24.53824],[59.42152,24.53819],[59.42146,24.53809]]},"42":{"n":"Staadioni","l":370,"g":[[59.429344,24.537047],[59.429344,24.536924],[59.429353,24.536818],[59.42938,24.536606],[59.429461,24.536182],[59.429533,24.535846],[59.429551,24.535723],[59.429713,24.534875],[59.429802,24.534416],[59.429937,24.533674],[59.429964,24.533533],[59.429973,24.533462],[59.429973,24.533391],[59.429973,24.533338],[59.429964,24.533215],[59.429919,24.533073],[59.429874,24.532967],[59.429793,24.532773],[59.429686,24.532596],[59.42956,24.53242],[59.429308,24.532155],[59.429281,24.532102],[59.429236,24.532014],[59.429218,24.531943],[59.429201,24.531784],[59.429209,24.531448]]},"43":{"n":"Taarikivi tee","l":316,"g":[[59.440151,24.496105],[59.440268,24.496282],[59.440726,24.496971],[59.440968,24.497412],[59.441391,24.498048],[59.44148,24.498207],[59.441552,24.498242],[59.441678,24.498101],[59.442424,24.497077]]},"44":{"n":"Tammede allee","l":741,"g":[[59.433737,24.537065],[59.434653,24.534504],[59.435579,24.531784],[59.436504,24.529223],[59.436818,24.528322],[59.437528,24.526308]]},"45":{"n":"Taumi põik","l":75,"g":[[59.434177,24.513927],[59.434114,24.515252]]},"46":{"n":"Taumi põik","l":241,"g":[[59.433009,24.513733],[59.433746,24.513839],[59.434177,24.513927],[59.434662,24.514015],[59.435165,24.514086]]},"47":{"n":"Taumi tee (idaosa)","l":303,"g":[[59.432794,24.519067],[59.432794,24.518855],[59.432928,24.515534],[59.433009,24.513733]]},"48":{"n":"Teenuste","l":342,"g":[[59.427377,24.546391],[59.427458,24.546197],[59.427646,24.545614],[59.427736,24.545314],[59.42788,24.544801],[59.427943,24.544607],[59.427988,24.544501],[59.428284,24.543742],[59.428311,24.543653],[59.428527,24.543106],[59.428644,24.542841],[59.428679,24.542735],[59.42876,24.542558],[59.428814,24.542417],[59.428904,24.542187],[59.42903,24.541887],[59.429192,24.541604],[59.429218,24.541587]]},"49":{"n":"Vahtra","l":483,"g":[[59.429201,24.531784],[59.429156,24.531784],[59.42912,24.531784],[59.428194,24.531784],[59.4277,24.531766],[59.426784,24.531731],[59.426694,24.531731],[59.425868,24.531696],[59.425787,24.53166],[59.42567,24.531519],[59.425113,24.530759],[59.425032,24.530618]]},"50":{"n":"Vahtra põik","l":82,"g":[[59.42567,24.531519],[59.425697,24.531448],[59.426029,24.530548],[59.425931,24.530389]]},"51":{"n":"Vana-Taari tee","l":221,"g":[[59.437977,24.512708],[59.438363,24.511825],[59.438812,24.511101],[59.43892,24.510836],[59.439199,24.510165],[59.439324,24.509864]]},"52":{"n":"Vankri tee","l":283,"g":[[59.436432,24.5167],[59.436342,24.516612],[59.436297,24.516435],[59.436261,24.516311],[59.436234,24.516064],[59.436171,24.515958],[59.435767,24.515499],[59.435632,24.515305],[59.435579,24.515146],[59.435489,24.51504],[59.435228,24.514987],[59.434689,24.514792],[59.43468,24.514722],[59.434698,24.514086],[59.434662,24.514015]]},"53":{"n":"Vastlasauna tee","l":746,"g":[[59.430521,24.496759],[59.43044,24.4966],[59.430323,24.496158],[59.430234,24.495858],[59.429461,24.494586],[59.427718,24.491831],[59.427628,24.491725],[59.427566,24.491689],[59.427476,24.491654],[59.427323,24.491654],[59.427242,24.491601],[59.427179,24.491478],[59.427116,24.491336],[59.427009,24.491213],[59.425032,24.489976],[59.425005,24.489959]]},"54":{"n":"Veski tee","l":462,"g":[[59.430629,24.496458],[59.430692,24.496653],[59.430782,24.496829],[59.430853,24.497006],[59.431231,24.497589],[59.43159,24.498154],[59.432057,24.498825],[59.432237,24.499055],[59.432398,24.499355],[59.432569,24.49962],[59.432928,24.500203],[59.433153,24.500556],[59.433369,24.500892],[59.433827,24.501634]]},"55":{"n":"Taumi tee (lääneosa)","l":719,"g":[[59.433009,24.513733],[59.433018,24.513026],[59.432973,24.51262],[59.432884,24.51232],[59.432722,24.512019],[59.431563,24.510341],[59.430413,24.508646],[59.42832,24.505572]]}},"plan":[{"o":1,"s":41,"k":4,"t":"Alusta lõunaotsast Harku tee poolt. Edasi-tagasi kaks korda."},{"o":2,"s":28,"k":2,"t":"Tupik Ranna lõunaotsast itta, edasi-tagasi."},{"o":3,"s":37,"k":1,"t":"Lõunast põhja. Teel keera Mürsiku silmusesse."},{"o":4,"s":36,"k":1,"t":"Silmus algab ja lõpeb Nooruse peal."},{"o":5,"s":21,"k":1,"t":"Strantumi / spordikompleksi ümbrus."},{"o":6,"s":4,"k":1,"t":"Kooli ümbrus: Nooruse ristmikust itta."},{"o":7,"s":11,"k":1,"t":"Kooli ümbrus, kõrvaltee."},{"o":8,"s":10,"k":1,"t":"Kooli ümbrus, kõrvaltee."},{"o":9,"s":12,"k":1,"t":"Kooli ümbrus, kõrvaltee."},{"o":10,"s":48,"k":1,"t":"Ranna tee poolt Lasteaia poole."},{"o":11,"s":25,"k":1,"t":"Lasteaia ümbrus."},{"o":12,"s":17,"k":1,"t":"Lasteaia ümbrus, Klooga mnt äärne."},{"o":13,"s":27,"k":1,"t":"Lasteaia ümbrus."},{"o":14,"s":18,"k":1,"t":"Lasteaia ümbrus, parkla ring."},{"o":15,"s":26,"k":1,"t":"Lasteaia läände Nooruse teeni."},{"o":16,"s":42,"k":1,"t":"Nooruse juurest läände Kodu ristmikuni."},{"o":17,"s":49,"k":1,"t":"Ristmikust lõunasse."},{"o":18,"s":24,"k":1,"t":"Tupik Vahtra teelt itta, edasi-tagasi."},{"o":19,"s":50,"k":1,"t":"Tupik Vahtra lõunaotsas."},{"o":20,"s":5,"k":1,"t":"Harku tee poolt põhja (Harku teel ~150 m tühisõit)."},{"o":21,"s":16,"k":1,"t":"Tupik Kuusiku äärest."},{"o":22,"s":15,"k":1,"t":"Tupik Kuusiku äärest."},{"o":23,"s":14,"k":1,"t":"Tupik Kuusiku äärest."},{"o":24,"s":13,"k":1,"t":"Tupik Kuusiku äärest."},{"o":25,"s":6,"k":1,"t":"Tupik Kuusiku äärest."},{"o":26,"s":1,"k":1,"t":"Ristmikust põhja Klooga mnt-ni."},{"o":27,"s":2,"k":1,"t":"Tupik Kodu teelt, edasi-tagasi."},{"o":28,"s":32,"k":1,"t":"Klooga mnt-st alla (Klooga mnt-l ~300 m tühisõit)."},{"o":29,"s":3,"k":1,"t":"Tupik Mere teelt, edasi-tagasi."},{"o":30,"s":20,"k":1,"t":"Mere teelt Liiviku nurgani."},{"o":31,"s":30,"k":1,"t":"Konks edasi-tagasi, siis alla Mere teele."},{"o":32,"s":33,"k":1,"t":"Mere tee käänakust Harku teeni."},{"o":33,"s":23,"k":2,"t":"Harku tee ja Taumi tee juures."},{"o":34,"s":47,"k":1,"t":"Taumi tee läände kuni Taumi põiguni."},{"o":35,"s":46,"k":1,"t":"Taumi põik põhja."},{"o":36,"s":45,"k":1,"t":"Taumi põigu haru."},{"o":37,"s":35,"k":1,"t":"Möldri tee."},{"o":38,"s":52,"k":1,"t":"Vankri tee, siis Taumi põik tagasi alla."},{"o":39,"s":55,"k":1,"t":"Taumi tee edasi läände lõpuni."},{"o":40,"s":53,"k":2,"t":""},{"o":41,"s":54,"k":2,"t":""},{"o":42,"s":43,"k":2,"t":""},{"o":43,"s":51,"k":2,"t":""},{"o":44,"s":7,"k":2,"t":"Klooga mnt-st üles. Teel Oldekopi edasi-tagasi."},{"o":45,"s":38,"k":2,"t":"Tupik Käbi teelt."},{"o":46,"s":44,"k":2,"t":"Tammede allee: loodeots edasi-tagasi, siis itta 34-ni."},{"o":47,"s":34,"k":2,"t":"Tammedest alla Klooga mnt-ni."},{"o":48,"s":29,"k":2,"t":"Klooga mnt-st üles. Põhjaots Tammede taga edasi-tagasi."},{"o":49,"s":19,"k":2,"t":"Tupik Lehe teelt."},{"o":50,"s":40,"k":2,"t":"Tammedest üles Looduseni, siis alla Klooga mnt-ni."},{"o":51,"s":31,"k":2,"t":"Punga ülaotsast lõpuni ja tagasi."},{"o":52,"s":39,"k":2,"t":"Tupik Punga teelt."},{"o":53,"s":22,"k":2,"t":"Tupik Punga teelt."},{"o":54,"s":8,"k":2,"t":"Klooga mnt-lt, edasi-tagasi."},{"o":55,"s":9,"k":2,"t":"Edasi-tagasi. Siis teine ring tagasi läände: 40 üles, 44, 29 alla, 34 üles, 44, 7 alla."}]};
+const KEY='tabasalu-lumi-web-v1',S=DATA.segs,BASE=DATA.plan.map(p=>({...p}));
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+let st={plan:BASE.map(p=>({...p})),done:{},obs:[],trk:[],auto:true,sess:null,hist:[]};
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.plan)st=Object.assign(st,j)}catch(e){}
+let saveT=null;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}},300)};
+const cnt=p=>st.done[p.o]||0,stat=p=>cnt(p)>=p.k?'done':cnt(p)>0?'part':'todo',nextP=()=>st.plan.find(p=>stat(p)!=='done');
+if(!st.hist)st.hist=[];
+let sel=null,editing=false,undo=null;
+// geometry (local metres)
+const LAT0=59.43,LON0=24.53,KX=Math.cos(LAT0*Math.PI/180)*111320,KY=111320;
+const m=(la,lo)=>[(lo-LON0)*KX,(la-LAT0)*KY];
+const samp={};for(const id in S){const g=S[id].g.map(p=>m(p[0],p[1])),out=[];for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}out.push(g[g.length-1]);samp[id]={pts:out,hit:new Set()}}
+// map
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([59.428,24.535],15);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const bounds=L.latLngBounds([].concat(...Object.values(S).map(s=>s.g)));map.fitBounds(bounds,{padding:[10,10]});
+const COL={todo:'#d1352b',part:'#f08c00',done:'#1f9d55'};
+const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLayer=L.layerGroup().addTo(map);
+const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
+function segStat(s){const ps=st.plan.filter(p=>p.s===s);if(ps.every(p=>stat(p)==='done'))return'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
+function drawMap(){segLayer.clearLayers();numLayer.clearLayers();const cur=sel||nextP();
+ for(const id in S){const s=+id,on=cur&&cur.s===s;
+  if(on)L.polyline(S[id].g,{color:'#2563eb',weight:16,opacity:.35,interactive:false}).addTo(segLayer);
+  L.polyline(S[id].g,{color:COL[segStat(s)],weight:on?8:6,opacity:.95}).addTo(segLayer).on('click',()=>{const ps=st.plan.filter(p=>p.s===s);sel=ps.find(p=>stat(p)!=='done')||ps[0];render()});}
+ const z=map.getZoom();st.plan.forEach((p,i)=>{if(z<16&&p!==cur)return;const g=S[p.s].g,c=g[Math.floor(g.length/2)];
+  L.marker(c,{icon:L.divIcon({className:'num',html:String(i+1)}),interactive:false}).addTo(numLayer)})}
+map.on('zoomend',drawMap);
+const TY={kivi:['Kivi','K'],kaev:['Kaev / luuk','L'],aare:['Äärekivi','Ä'],auto:['Pargitud auto','A'],oks:['Madal oks / juhe','O'],postid:['Post / piire','P'],auk:['Auk / kraav','X'],muu:['Muu','!']};
+function drawObs(){obLayer.clearLayers();for(const o of st.obs){const c=o.tmp?'#7c5cff':'#f08c00',t=TY[o.t]?TY[o.t][1]:'!';
+ L.marker([o.la,o.lo],{icon:L.divIcon({className:'ob',html:`<svg viewBox="0 0 30 30" width="30" height="30"><path d="M15 2 L28 26 L2 26Z" fill="${c}" stroke="#fff" stroke-width="2"/><text x="15" y="23" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="Barlow">${t}</text></svg>`})}).addTo(obLayer).on('click',()=>openOb({...o}))}}
+// card + list
+function card(){const p=sel||nextP(),el=$('now');
+ if(!p){el.innerHTML='<h2>Kõik tehtud</h2><p>Kõik lõigud on vajaliku arvu kordi läbitud.</p>';return}
+ const i=st.plan.indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=Math.round(sp.hit.size/sp.pts.length*100);
+ el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${st.plan.length} · ${S[p.s].l} m</div><h2>${esc(S[p.s].n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
+ <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
+ ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>`}
+ <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}</div>`;
+ $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
+ $('un').onclick=()=>{if(!undo)return;const u=undo;undo=null;if(u.v)st.done[u.o]=u.v;else delete st.done[u.o];save();render()};
+ $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));}
+function logEv(p,how,t){if(st.sess)st.sess.ev.push([t||Date.now(),p.o,S[p.s].n,st.done[p.o]||0,how])}
+function mark(p,v){undo={o:p.o,v:st.done[p.o]||0};st.done[p.o]=Math.min(v,p.k);if(st.done[p.o]>undo.v)logEv(p,'käsitsi');samp[p.s].hit.clear();save();
+ if(st.done[p.o]>=p.k){sel=null}render()}
+function list(){const ol=$('list');ol.classList.toggle('editing',editing);
+ ol.innerHTML=st.plan.map((p,i)=>`<li class="${stat(p)}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
+ <span class="nm">${esc(S[p.s].n)}<small>${S[p.s].l} m${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×</span>
+ <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button></span></li>`).join('')}
+function obsList(){$('obl').innerHTML=st.obs.length?st.obs.map(o=>`<li class="${o.tmp?'tmp':''}" data-ob="${o.id}"><span class="ic">${TY[o.t]?TY[o.t][1]:'!'}</span><span class="nm">${esc(TY[o.t]?TY[o.t][0]:'Takistus')}${o.tmp?' (ajutine)':''}<small>${esc(o.n||'')}</small></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Takistusi pole veel märgitud.</span></li>'}
+function render(){drawMap();drawObs();card();list();obsList();work();hist();
+ const tot=st.plan.reduce((a,p)=>a+S[p.s].l*p.k,0),dn=st.plan.reduce((a,p)=>a+S[p.s].l*Math.min(cnt(p),p.k),0),nd=st.plan.filter(p=>stat(p)==='done').length;
+ $('prog').textContent=`${nd}/${st.plan.length} lõiku · ${(dn/1000).toFixed(1)}/${(tot/1000).toFixed(1)} km`;$('mt').style.width=(tot?dn/tot*100:0)+'%'}
+function focus(p){if(p)map.fitBounds(L.latLngBounds(S[p.s].g),{padding:[40,40],maxZoom:17})}
+// list events
+$('list').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const i=+li.dataset.i,a=e.target.dataset.a,P=st.plan;
+ if(a==='mv'){openMove(i);return}
+ if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];else if(a==='dn'&&i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]];
+ else if(a==='km'&&P[i].k>1)P[i].k--;else if(a==='kp'&&P[i].k<8)P[i].k++;
+ else if(!a){sel=P[i];focus(sel);render();window.scrollTo({top:0,behavior:'smooth'});return}else return;save();render()});
+$('edit').onclick=e=>{editing=!editing;e.target.textContent=editing?'Valmis':'Muuda järjekorda';$('orig').style.display=editing?'':'none';list()};
+let mvI=null;
+function openMove(i){mvI=i;$('mt2').textContent=`Tõsta: ${i+1}. ${S[st.plan[i].s].n}`;$('mnum').value='';$('mdlg').classList.add('on')}
+function moveTo(to){const P=st.plan;to=Math.max(0,Math.min(P.length-1,to));const[it]=P.splice(mvI,1);P.splice(to,0,it);save();$('mdlg').classList.remove('on');render();document.querySelector(`#list li[data-i="${to}"]`)?.scrollIntoView({block:'center'})}
+$('m1').onclick=()=>moveTo(0);$('ml').onclick=()=>moveTo(st.plan.length-1);
+$('mn').onclick=()=>{const n=nextP();if(!n||st.plan[mvI]===n){moveTo(mvI);return}let to=st.plan.indexOf(n);if(to>mvI)to--;moveTo(to)};
+$('mcan').onclick=()=>$('mdlg').classList.remove('on');$('mok').onclick=()=>{const v=parseInt($('mnum').value,10);if(v)moveTo(v-1)};
+let yes=null;function ask(t,mm,f){$('dt').textContent=t;$('dm').textContent=mm;yes=f;$('dlg').classList.add('on')}
+$('dn').onclick=()=>$('dlg').classList.remove('on');$('dy').onclick=()=>{$('dlg').classList.remove('on');yes&&yes()};
+$('orig').onclick=()=>ask('Taasta algne järjekord?','Järjekord ja kordade arv lähevad tagasi algsele plaanile. Tehtud märked jäävad alles.',()=>{st.plan=BASE.map(p=>({...p}));save();render()});
+$('reset').onclick=()=>ask('Uus lumesadu?','Kõik lõigud märgitakse tegemata ja sõidujälg kustutatakse. Järjekord ja püsivad takistused jäävad alles.',()=>{st.done={};st.trk=[];trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();st.obs=st.obs.filter(o=>!o.tmp);undo=null;sel=null;save();render()});
+$('trc').onclick=()=>ask('Kustuta sõidujälg?','Sinine joon kaardilt kustutatakse. Läbimised jäävad alles.',()=>{st.trk=[];trkLine.setLatLngs([]);save()});
+$('auto').checked=st.auto!==false;$('auto').onchange=e=>{st.auto=e.target.checked;save()};
+// obstacles
+let addMode=false,edit=null;
+function setAdd(v){addMode=v;$('map').classList.toggle('adding',v);$('bo').classList.toggle('warn',v)}
+function openOb(o){edit=o;$('ot').textContent=o.id?'Muuda takistust':'Uus takistus';
+ $('och').innerHTML=Object.entries(TY).map(([k,v])=>`<button data-t="${k}" class="${o.t===k?'on':''}">${v[0]}</button>`).join('');
+ $('onote').value=o.n||'';$('otmp').checked=!!o.tmp;$('odel').style.display=o.id?'':'none';$('odlg').classList.add('on')}
+map.on('click',e=>{if(!addMode)return;setAdd(false);openOb({la:e.latlng.lat,lo:e.latlng.lng,t:'muu',n:'',tmp:false})});
+$('bo').onclick=()=>setAdd(!addMode);$('oa2').onclick=()=>{setAdd(true);window.scrollTo({top:0,behavior:'smooth'})};
+$('oa3').onclick=()=>{if(!me){ask('Asukoht puudub','Lülita enne GPS sisse (📍 nupp kaardil).',null);return}openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:false})};
+$('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;for(const x of $('och').children)x.classList.toggle('on',x===b)});
+$('ocan').onclick=()=>$('odlg').classList.remove('on');
+$('osave').onclick=()=>{edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=st.obs.findIndex(o=>o.id===edit.id);if(i>=0)st.obs[i]=edit}else{edit.id='o'+Date.now();st.obs.push(edit)}save();$('odlg').classList.remove('on');render()};
+$('odel').onclick=()=>{st.obs=st.obs.filter(o=>o.id!==edit.id);save();$('odlg').classList.remove('on');render()};
+$('obl').addEventListener('click',e=>{const li=e.target.closest('[data-ob]');if(!li)return;const o=st.obs.find(o=>o.id===li.dataset.ob);if(o){map.setView([o.la,o.lo],18);window.scrollTo({top:0,behavior:'smooth'})}});
+// GPS
+let watch=null,me=null,meMk=null,acc=null,follow=true,wake=null,lastT=null;
+async function keepAwake(){try{if('wakeLock'in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(watch!==null&&document.visibilityState==='visible')keepAwake()});
+const NAT=window.Native||null;let poll=null;
+function pump(){if(!NAT)return;let arr=[];try{arr=JSON.parse(NAT.take())}catch(e){}arr.forEach((p,i)=>onPos({coords:{latitude:p[0],longitude:p[1],accuracy:p[2]},timestamp:p[3]},i===arr.length-1))}
+window.nativeGps=s=>{if(s==='on'){watch='native';$('bg').classList.add('on');$('gps').textContent='GPS: otsin…';if(!poll)poll=setInterval(pump,1000)}
+ else if(s==='off'){pump();clearInterval(poll);poll=null;watch=null;$('bg').classList.remove('on');$('gps').textContent='GPS: väljas'}
+ else if(s==='denied'){$('gps').textContent='Asukoha luba puudub – luba see telefoni seadetes'}};
+window.nativeResume=()=>{pump();render()};
+function gpsOn(){if(NAT){NAT.start();return}if(!('geolocation'in navigator)){$('gps').textContent='GPS pole saadaval';return}
+ $('gps').textContent='GPS: otsin…';$('bg').classList.add('on');keepAwake();
+ watch=navigator.geolocation.watchPosition(onPos,err=>{$('gps').textContent=err.code===1?'GPS keelatud – luba asukoht brauseri seadetes':'GPS viga: '+err.message},{enableHighAccuracy:true,maximumAge:2000,timeout:20000})}
+function gpsOff(){if(NAT){NAT.stop();return}if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;$('bg').classList.remove('on');$('gps').textContent='GPS: väljas';try{wake&&wake.release()}catch(e){}}
+$('bg').onclick=()=>watch===null?gpsOn():gpsOff();
+$('bf').onclick=()=>{follow=!follow;$('bf').classList.toggle('on',follow);if(follow&&me)map.panTo(me)};$('bf').classList.toggle('on',follow);
+map.on('dragstart',()=>{follow=false;$('bf').classList.remove('on')});
+$('ba').onclick=()=>{follow=false;$('bf').classList.remove('on');map.fitBounds(bounds,{padding:[10,10]})};
+function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coords;me=[la,lo];
+ $('gps').textContent=`GPS: täpsus ${Math.round(a)} m`;
+ if(!meMk){meMk=L.marker(me,{icon:L.divIcon({className:'me'}),interactive:false,zIndexOffset:1000}).addTo(map);acc=L.circle(me,{radius:a,color:'#2563eb',weight:1,fillOpacity:.08,interactive:false}).addTo(map)}
+ else{meMk.setLatLng(me);acc.setLatLng(me).setRadius(a)}
+ if(follow&&live)map.panTo(me,{animate:true});
+ if(a>35)return;
+ const last=st.trk[st.trk.length-1];const[x,y]=m(la,lo);
+ if(!last||Math.hypot(...[0,1].map(i=>m(...last)[i]-[x,y][i]))>4){st.trk.push([+la.toFixed(6),+lo.toFixed(6)]);if(st.sess)st.sess.pts.push([+la.toFixed(6),+lo.toFixed(6),Math.round(pos.timestamp/1000)]);if(st.trk.length>20000)st.trk.splice(0,1000);trkLine.addLatLng(me);save()}
+ if(st.auto!==false)detect(x,y,pos.timestamp)}
+function detect(x,y,now){let changed=false,credited=null;now=now||Date.now();
+ for(const id in samp){const sp=samp[id],ps=st.plan.filter(p=>p.s===+id&&stat(p)!=='done');if(!ps.length)continue;
+  if(sp.t&&now-sp.t>600000)sp.hit.clear();
+  sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<18&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true}});
+  if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];undo={o:p.o,v:st.done[p.o]||0};st.done[p.o]=(st.done[p.o]||0)+1;logEv(p,'GPS',now);sp.hit.clear();credited=p;save()}}
+ if(credited){if(stat(credited)==='done'&&sel===credited)sel=null;render();$('gps').textContent=`+1 läbimine: ${S[credited.s].n}`}
+ else if(changed){const n2=Date.now();if(!lastT||n2-lastT>3000){lastT=n2;card()}}}
+const dur=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60;return`${h}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
+const fdt=t=>new Date(t).toLocaleString('et-EE',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const ftm=t=>new Date(t).toLocaleTimeString('et-EE',{hour:'2-digit',minute:'2-digit'});
+const km=pts=>{let d=0;for(let i=1;i<pts.length;i++){const a=m(pts[i-1][0],pts[i-1][1]),b=m(pts[i][0],pts[i][1]);d+=Math.hypot(a[0]-b[0],a[1]-b[1])}return d/1000};
+function work(){const w=$('work');
+ if(!st.sess){w.innerHTML=`<div><b>Töö pole alustatud.</b><br><span style="color:var(--mut)">„Alusta tööd“ käivitab aja ja GPS-i ning salvestab selle korra sõidujälje ja tehtud lõigud tööpäevikusse.</span></div><button class="b g" id="ws" style="min-height:56px;font-size:19px">Alusta tööd</button>`;$('ws').onclick=startWork;$('tmr').style.display='none';return}
+ const s=st.sess;w.innerHTML=`<div><span style="color:var(--mut)">Töö käib alates ${ftm(s.start)}</span><div class="big" id="wt">${dur(Date.now()-s.start)}</div><span style="color:var(--mut)">${km(s.pts).toFixed(1)} km sõidetud · ${s.ev.length} läbimist</span></div><button class="b" id="we" style="min-height:52px;border-color:var(--todo);color:var(--todo)">Lõpeta töö</button>`;
+ $('we').onclick=()=>ask('Lõpeta töö?','Aeg peatatakse ja see kord salvestatakse tööpäevikusse. Sealt saad selle arvutisse saata.',endWork);$('tmr').style.display=''}
+function startWork(){st.sess={start:Date.now(),pts:[],ev:[]};save();if(watch===null)gpsOn();render()}
+function endWork(){const s=st.sess;if(!s)return;pump();if(watch!==null)gpsOff();s.end=Date.now();st.hist.unshift(s);if(st.hist.length>30)st.hist.length=30;st.sess=null;save();render();
+ try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){ask('Mälu täis','Telefoni brauseri mälu sai täis. Saada vanemad korrad arvutisse ja kustuta need tööpäevikust.',null)}}
+setInterval(()=>{if(!st.sess)return;const v=dur(Date.now()-st.sess.start);$('tmr').textContent='⏱ '+v;const e=$('wt');if(e)e.textContent=v},1000);
+function hist(){$('hist').innerHTML=st.hist.length?st.hist.map((s,i)=>`<li data-h="${i}"><span class="nm"><b>${fdt(s.start)}–${ftm(s.end)}</b><small>${dur(s.end-s.start)} · ${km(s.pts).toFixed(1)} km · ${s.ev.length} läbimist${s.sent?' · saadetud':''}</small></span>
+ <span class="bt"><button data-a="send">Saada arvutisse</button><button data-a="show">Näita kaardil</button><button data-a="del">Kustuta</button></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Lõpetatud töökordi veel pole.</span></li>'}
+let histLine=null;
+$('hist').addEventListener('click',async e=>{const li=e.target.closest('[data-h]');const a=e.target.dataset.a;if(!li||!a)return;const s=st.hist[+li.dataset.h];
+ if(a==='del')ask('Kustuta see töökord?','Kustutatakse ainult tööpäevikust, tehtud lõigud jäävad alles.',()=>{st.hist.splice(+li.dataset.h,1);save();hist()});
+ if(a==='show'){if(histLine)map.removeLayer(histLine);histLine=L.polyline(s.pts.map(p=>[p[0],p[1]]),{color:'#7c5cff',weight:4}).addTo(map);if(s.pts.length)map.fitBounds(histLine.getBounds(),{padding:[20,20]});window.scrollTo({top:0,behavior:'smooth'})}
+ if(a==='send'){await sendSess(s);s.sent=true;save();hist()}});
+const iso=t=>new Date(t).toISOString();
+function gpxOf(s){const x=v=>esc(v);const name=`Lumelükkamine ${fdt(s.start)}`;
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Tabasalu lumetõrje" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${x(name)}</name><time>${iso(s.start)}</time></metadata>`+
+ st.obs.map(o=>`<wpt lat="${o.la}" lon="${o.lo}"><name>${x((TY[o.t]||['Takistus'])[0])}</name><desc>${x(o.n||'')}</desc></wpt>`).join('')+
+ s.ev.map(ev=>{const g=S[(st.plan.find(p=>p.o===ev[1])||{}).s]?.g;const c=g?g[Math.floor(g.length/2)]:null;return c?`<wpt lat="${c[0]}" lon="${c[1]}"><time>${iso(ev[0])}</time><name>${x(ev[2]+' '+ev[3]+'. läbimine')}</name></wpt>`:''}).join('')+
+ `<trk><name>${x(name)}</name><trkseg>${s.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]*1000).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`}
+function csvOf(s){const rows=[['Kuupäev',new Date(s.start).toLocaleDateString('et-EE')],['Algus',ftm(s.start)],['Lõpp',ftm(s.end)],['Kestus',dur(s.end-s.start)],['Sõidetud km',km(s.pts).toFixed(2)],['Läbimisi',s.ev.length],[],['Kellaaeg','Tänav','Läbimine','Kuidas']];
+ for(const ev of s.ev)rows.push([new Date(ev[0]).toLocaleTimeString('et-EE'),ev[2],ev[3],ev[4]]);
+ return '﻿'+rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(';')).join('\r\n')}
+async function sendSess(s){const d=new Date(s.start),tag=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+ const f1=new File([gpxOf(s)],`lumelykkamine_${tag}.gpx`,{type:'application/gpx+xml'}),f2=new File([csvOf(s)],`lumelykkamine_${tag}.csv`,{type:'text/csv'});
+ if(NAT){NAT.share(JSON.stringify([{name:f1.name,content:gpxOf(s)},{name:f2.name,content:csvOf(s)}]),`Lumelükkamine ${fdt(s.start)}: ${dur(s.end-s.start)}, ${km(s.pts).toFixed(1)} km, ${s.ev.length} läbimist`);return}
+ try{if(navigator.canShare&&navigator.canShare({files:[f1,f2]})){await navigator.share({files:[f1,f2],title:`Lumelükkamine ${fdt(s.start)}`,text:`Lumelükkamine ${fdt(s.start)}: ${dur(s.end-s.start)}, ${km(s.pts).toFixed(1)} km, ${s.ev.length} läbimist`});return}}catch(e){if(e.name==='AbortError')return}
+ for(const f of [f1,f2]){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);await new Promise(r=>setTimeout(r,400))}}
+if(NAT&&NAT.isRunning())window.nativeGps('on');
+render();
+}
+</script></body></html>
