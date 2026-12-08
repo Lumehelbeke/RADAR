@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#13213a">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<title>Tabasalu lumetõrje</title>
+<title>RADAR</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -64,7 +64,7 @@ li .c{font:600 15px Barlow;white-space:nowrap}
 .ob{width:30px!important;height:30px!important;margin:-15px 0 0 -15px!important}
 .me{width:22px!important;height:22px!important;margin:-11px 0 0 -11px!important;border-radius:50%;background:#2563eb;border:4px solid #fff;box-shadow:0 0 0 2px #2563eb88,0 1px 6px #0006}
 </style></head><body>
-<header><h1>Tabasalu lumetõrje</h1><span class="prog" id="tmr" style="display:none;background:#1f9d55;padding:2px 8px;border-radius:8px"></span><span class="prog" id="prog">–</span><div class="meter"><i id="mt" style="width:0"></i></div></header>
+<header><h1>RADAR</h1><span class="prog" id="tmr" style="display:none;background:#1f9d55;padding:2px 8px;border-radius:8px"></span><span class="prog" id="prog">–</span><div class="meter"><i id="mt" style="width:0"></i></div></header>
 <div id="map"><div class="gps" id="gps">GPS: väljas</div>
 <div class="ctl"><button id="bg" title="GPS sisse/välja">📍</button><button id="bf" title="Jälgi mind">◎</button><button id="ba" title="Kogu ala">⤢</button><button id="bo" title="Lisa takistus">⚠</button></div>
 <div class="hint">Puuduta kaardil takistuse kohta</div></div>
@@ -229,7 +229,7 @@ $('hist').addEventListener('click',async e=>{const li=e.target.closest('[data-h]
  if(a==='send'){await sendSess(s);s.sent=true;save();hist()}});
 const iso=t=>new Date(t).toISOString();
 function gpxOf(s){const x=v=>esc(v);const name=`Lumelükkamine ${fdt(s.start)}`;
- return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Tabasalu lumetõrje" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${x(name)}</name><time>${iso(s.start)}</time></metadata>`+
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="RADAR" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${x(name)}</name><time>${iso(s.start)}</time></metadata>`+
  st.obs.map(o=>`<wpt lat="${o.la}" lon="${o.lo}"><name>${x((TY[o.t]||['Takistus'])[0])}</name><desc>${x(o.n||'')}</desc></wpt>`).join('')+
  s.ev.map(ev=>{const g=S[(st.plan.find(p=>p.o===ev[1])||{}).s]?.g;const c=g?g[Math.floor(g.length/2)]:null;return c?`<wpt lat="${c[0]}" lon="${c[1]}"><time>${iso(ev[0])}</time><name>${x(ev[2]+' '+ev[3]+'. läbimine')}</name></wpt>`:''}).join('')+
  `<trk><name>${x(name)}</name><trkseg>${s.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]*1000).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`}
