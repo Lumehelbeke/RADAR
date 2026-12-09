@@ -25,8 +25,14 @@ let sel=null,editing=false,undo=null;
 const LAT0=59.43,LON0=24.53,KX=Math.cos(LAT0*Math.PI/180)*111320,KY=111320;
 const m=(la,lo)=>[(lo-LON0)*KX,(la-LAT0)*KY];
 const lenOf=g=>{let d=0;for(let i=1;i<g.length;i++){const a=m(...g[i-1]),b=m(...g[i]);d+=Math.hypot(a[0]-b[0],a[1]-b[1])}return Math.round(d)};
+const areaOf=g=>{const P=g.map(q=>m(q[0],q[1]));let s=0;for(let i=0;i<P.length;i++){const[a,b]=[P[i],P[(i+1)%P.length]];s+=a[0]*b[1]-b[0]*a[1]}return Math.round(Math.abs(s)/2)};
+const inPoly=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[xi,yi]=P[i],[xj,yj]=P[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c};
+const cenOf=g=>[g.reduce((a,q)=>a+q[0],0)/g.length,g.reduce((a,q)=>a+q[1],0)/g.length];
+const sizeTxt=sg=>sg.a?`${sg.l} m²`:`${sg.l} m`;
 let samp={};
-function buildSamp(){samp={};const S=SG();for(const id in S){const g=S[id].g.map(p=>m(p[0],p[1])),out=[];for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}if(g.length)out.push(g[g.length-1]);samp[id]={pts:out,hit:new Set()}}}
+function buildSamp(){samp={};const S=SG();for(const id in S){const g=S[id].g.map(p=>m(p[0],p[1])),out=[];
+ if(S[id].a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of g){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
+  const sp=Math.max(4,Math.sqrt(areaOf(S[id].g)/1500));for(let x=x0+sp/2;x<x1;x+=sp)for(let y=y0+sp/2;y<y1;y+=sp)if(inPoly(g,x,y))out.push([x,y]);if(!out.length)out.push(m(...cenOf(S[id].g)));samp[id]={pts:out,hit:new Set(),area:1};continue}for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}if(g.length)out.push(g[g.length-1]);samp[id]={pts:out,hit:new Set()}}}
 function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(p=>m(p[0],p[1]));const keep=new Array(pts.length).fill(false);keep[0]=keep[pts.length-1]=true;const stack=[[0,pts.length-1]];
  while(stack.length){const[a,b]=stack.pop();let mx=0,mi=-1;const[ax,ay]=P[a],[bx,by]=P[b],L=Math.hypot(bx-ax,by-ay)||1;
   for(let i=a+1;i<b;i++){const d=Math.abs((bx-ax)*(ay-P[i][1])-(ax-P[i][0])*(by-ay))/L;if(d>mx){mx=d;mi=i}}
@@ -42,9 +48,10 @@ function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));i
 function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
 function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP();
  for(const id in S){const on=cur&&String(cur.s)===id;
+  if(S[id].a){L.polygon(S[id].g,{color:on?'#2563eb':COL[segStat(id)],weight:on?5:2,fillColor:COL[segStat(id)],fillOpacity:on?.45:.3}).addTo(segLayer).on('click',()=>{if(drawing)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});continue}
   if(on)L.polyline(S[id].g,{color:'#2563eb',weight:16,opacity:.35,interactive:false}).addTo(segLayer);
   L.polyline(S[id].g,{color:COL[segStat(id)],weight:on?8:6,opacity:.95}).addTo(segLayer).on('click',()=>{if(drawing)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});}
- const z=map.getZoom();plan().forEach((p,i)=>{if(z<16&&p!==cur)return;const s=S[p.s];if(!s)return;const g=s.g,c=g[Math.floor(g.length/2)];
+ const z=map.getZoom();plan().forEach((p,i)=>{if(z<16&&p!==cur)return;const s=S[p.s];if(!s)return;const g=s.g,c=s.a?cenOf(g):g[Math.floor(g.length/2)];
   L.marker(c,{icon:L.divIcon({className:'num',html:String(i+1)}),interactive:false}).addTo(numLayer)})}
 map.on('zoomend',drawMap);
 const TY={kivi:['Kivi','K'],kaev:['Kaev / luuk','L'],aare:['Äärekivi','Ä'],auto:['Pargitud auto','A'],oks:['Madal oks / juhe','O'],postid:['Post / piire','P'],auk:['Auk / kraav','X'],muu:['Muu','!']};
@@ -63,13 +70,14 @@ $('nok').onclick=()=>{const name=$('nname').value.trim()||'Uus rada';const id='p
  if(newFrom){const g=simplify(newFrom.map(q=>[q[0],q[1]]),4);if(g.length>1){p.segs.s1={n:name,l:lenOf(g),g};p.plan.push({o:1,s:'s1',k:1,t:'Salvestatud sõidust.'})}}
  st.plans[id]=p;$('ndlg').classList.remove('on');planSelect();switchPlan(id);if(!newFrom)startDraw()};
 $('pmenu').onclick=()=>{const p=PL();$('pdt').textContent=p?p.name:'Vaba sõit';
- const b=[];if(p){b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['share','Jaga rada (saada fail)']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
+ const b=[];if(p){b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['area','Lisa parkla / ala']);b.push(['share','Jaga rada (saada fail)']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
  b.push(['imp','Ava saadetud raja fail']);b.push(['new','＋ Uus rada']);
- $('pdb').innerHTML=p?`<p style="color:var(--mut);margin:0">${plan().length} lõiku · ${(plan().reduce((a,q)=>a+(SG()[q.s]?SG()[q.s].l:0),0)/1000).toFixed(1)} km</p>`:'<p style="color:var(--mut);margin:0">Kaart jälgib ainult sinu teekonda. Töö ja tööpäevik töötavad samamoodi.</p>';
+ $('pdb').innerHTML=p?`<p style="color:var(--mut);margin:0">${plan().length} lõiku · ${(plan().reduce((a,q)=>a+(SG()[q.s]&&!SG()[q.s].a?SG()[q.s].l:0),0)/1000).toFixed(1)} km</p>`:'<p style="color:var(--mut);margin:0">Kaart jälgib ainult sinu teekonda. Töö ja tööpäevik töötavad samamoodi.</p>';
  $('pbtns').innerHTML=b.map(([a,t])=>`<button class="b${a==='del'?'':''}" data-a="${a}" ${a==='del'?'style="color:var(--todo);border-color:var(--todo)"':''}>${t}</button>`).join('');$('pdlg').classList.add('on')};
 $('pcan').onclick=()=>$('pdlg').classList.remove('on');
 $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classList.remove('on');const p=PL();
  if(a==='draw')startDraw();
+ if(a==='area')startDraw(true);
  if(a==='find')openFind();
  if(a==='share')sharePlan();
  if(a==='imp')$('impf').click();
@@ -80,14 +88,16 @@ $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classLi
 const nokDefault=$('nok').onclick;function restoreNok(){$('nok').onclick=nokDefault}
 $('ncan').addEventListener('click',restoreNok);
 // ---------- lõikude joonistamine ----------
-let drawing=false,dpts=[],dgeo=[],follow2=true,dreq=0;
-function startDraw(){if(!PL())return;drawing=true;dpts=[];dgeo=[];$('map').classList.add('drawing');updDraw();window.scrollTo({top:0,behavior:'smooth'})}
+let drawing=false,dpts=[],dgeo=[],follow2=true,dreq=0,dArea=false;
+function startDraw(area){if(!PL())return;dArea=!!area;$('dfol').style.display=dArea?'none':'';$('dok').textContent=dArea?'Salvesta ala':'Salvesta lõik';drawing=true;dpts=[];dgeo=[];$('map').classList.add('drawing');updDraw();window.scrollTo({top:0,behavior:'smooth'})}
 function stopDraw(){drawing=false;dpts=[];dgeo=[];drawLayer.clearLayers();$('map').classList.remove('drawing')}
 function updDraw(){drawLayer.clearLayers();for(const p of dpts)L.circleMarker(p,{radius:7,color:'#fff',weight:2,fillColor:'#13213a',fillOpacity:1}).addTo(drawLayer);
- const g=dgeo.length?dgeo:dpts;if(g.length>1)L.polyline(g,{color:'#7c3aed',weight:7,opacity:.9}).addTo(drawLayer);
+ const g=dgeo.length?dgeo:dpts;if(dArea){if(g.length>2)L.polygon(g,{color:'#7c3aed',weight:3,fillOpacity:.3}).addTo(drawLayer);else if(g.length>1)L.polyline(g,{color:'#7c3aed',weight:3}).addTo(drawLayer);
+  $('dinfo').textContent=dpts.length<3?`Puuduta parkla/ala nurki (${dpts.length}/3+).`:`Ala ${areaOf(g)} m². Lisa nurki või salvesta.`;return}
+ if(g.length>1)L.polyline(g,{color:'#7c3aed',weight:7,opacity:.9}).addTo(drawLayer);
  $('dinfo').textContent=!dpts.length?'Puuduta kaardil lõigu algust.':dpts.length===1?'Nüüd puuduta lõigu lõppu (või järgmist käänu).':`Lõik ${lenOf(g)} m. Lisa punkte või salvesta.`;
  $('dfol').classList.toggle('on',follow2);$('dfol').textContent=follow2?'Järgi teid: sees':'Järgi teid: väljas'}
-async function route(){const my=++dreq;if(dpts.length<2){dgeo=[];updDraw();return}
+async function route(){const my=++dreq;if(dArea){dgeo=[];updDraw();return}if(dpts.length<2){dgeo=[];updDraw();return}
  if(!follow2){dgeo=dpts.slice();updDraw();return}
  $('dinfo').textContent='Otsin teed…';
  try{const c=dpts.map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)}`).join(';');
@@ -101,13 +111,13 @@ $('dund').onclick=()=>{dpts.pop();route();updDraw()};
 $('dfol').onclick=()=>{follow2=!follow2;route();updDraw()};
 $('dcan').onclick=()=>stopDraw();
 let spass=1,squeue=[];
-$('dok').onclick=()=>{const g=dgeo.length?dgeo:dpts;if(g.length<2){$('dinfo').textContent='Lisa vähemalt kaks punkti.';return}
- $('sname').value='';spass=1;for(const b of $('spass').children)b.classList.toggle('on',b.dataset.k==='1');$('sdlg').classList.add('on')};
+$('dok').onclick=()=>{const g=dgeo.length?dgeo:dpts;if(g.length<(dArea?3:2)){$('dinfo').textContent=dArea?'Lisa vähemalt kolm nurka.':'Lisa vähemalt kaks punkti.';return}
+ $('sname').value=dArea?'Parkla':'';spass=1;for(const b of $('spass').children)b.classList.toggle('on',b.dataset.k==='1');$('sdlg').classList.add('on')};
 $('spass').onclick=e=>{const b=e.target.closest('button');if(!b)return;spass=+b.dataset.k;for(const x of $('spass').children)x.classList.toggle('on',x===b)};
 $('scan').onclick=()=>{$('sdlg').classList.remove('on');squeue=[];if(!drawing){dgeo=[];drawLayer.clearLayers()}};
 $('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts).slice();
- const id='c'+Date.now(),name=$('sname').value.trim()||`Lõik ${plan().length+1}`;
- const tgt=p.builtin?(p.extra||(p.extra={})):S;tgt[id]={n:name,l:lenOf(g),g};
+ const isA=dArea&&drawing,id='c'+Date.now(),name=$('sname').value.trim()||(isA?'Parkla':`Lõik ${plan().length+1}`);
+ const tgt=p.builtin?(p.extra||(p.extra={})):S;tgt[id]=isA?{n:name,l:areaOf(g),g,a:1}:{n:name,l:lenOf(g),g};
  const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push({o,s:id,k:spass,t:''});
  while(squeue.length){const g2=squeue.shift(),id2='c'+Date.now()+'_'+squeue.length;tgt[id2]={n:name,l:lenOf(g2),g:g2};p.plan.push({o:Math.max(0,...plan().map(q=>q.o))+1,s:id2,k:spass,t:''})}
  $('sdlg').classList.remove('on');dpts=[];dgeo=[];buildSamp();save();render();updDraw();if(!drawing)drawLayer.clearLayers();$('dinfo').textContent=`Salvestatud: ${name}. Puuduta järgmise lõigu algust või vajuta „Lõpeta“.`};
@@ -117,26 +127,26 @@ function card(){const p=sel||nextP(),el=$('now');const S=segsAll();
  if(!p){el.innerHTML=plan().length?'<h2>Kõik tehtud</h2><p>Kõik lõigud on vajaliku arvu kordi läbitud.</p>':'<h2>Lõike pole</h2><p>Lisa lõike ⋯ menüüst.</p>';return}
  const sg=S[p.s];if(!sg){el.innerHTML='';return}
  const i=plan().indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=sp?Math.round(sp.hit.size/sp.pts.length*100):0;
- el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sg.l} m</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
+ el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
- ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>`}
- <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}<button class="b" id="cut" style="grid-column:1/-1">✂ Lõika või lühenda seda lõiku</button></div>`;
+ ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
+ <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'':'<button class="b" id="cut" style="grid-column:1/-1">✂ Lõika või lühenda seda lõiku</button>'}</div>`;
  $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
  $('un').onclick=()=>{if(!undo)return;const u=undo;undo=null;if(u.v)PL().done[u.o]=u.v;else delete PL().done[u.o];save();render()};
- $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut').onclick=()=>startCut(p);}
+ $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));}
 function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',PL().done[p.o]||0,how,PL().name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}}
 function mark(p,v){undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>undo.v)logEv(p,'käsitsi');if(samp[p.s])samp[p.s].hit.clear();save();
  if(PL().done[p.o]>=p.k){sel=null}render()}
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
  ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
- <span class="nm">${esc(sg.n)}<small>${sg.l} m${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×</span>
+ <span class="nm">${esc(sg.n)}<small>${sg.a?'▦ ':''}${sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×</span>
  <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Eemalda">🗑</button></span></li>`}).join('');
  $('emptymsg').style.display=plan().length?'none':''}
 function obsList(){const O=obsArr();$('obl').innerHTML=O.length?O.map(o=>`<li class="${o.tmp?'tmp':''}" data-ob="${o.id}"><span class="ic">${TY[o.t]?TY[o.t][1]:'!'}</span><span class="nm">${esc(TY[o.t]?TY[o.t][0]:'Takistus')}${o.tmp?' (ajutine)':''}<small>${esc(o.n||'')}</small></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Takistusi pole veel märgitud.</span></li>'}
 function render(){document.body.classList.toggle('free',!PL());document.body.classList.toggle('empty',!!PL()&&!plan().length);
  drawMap();drawObs();if(PL()){card();list()}obsList();work();hist();
  if(!PL()){$('prog').textContent='Vaba sõit';$('mt').style.width='0';return}
- const S=segsAll(),L_=p=>S[p.s]?S[p.s].l:0;
+ const S=segsAll(),L_=p=>S[p.s]&&!S[p.s].a?S[p.s].l:0;
  const tot=plan().reduce((a,p)=>a+L_(p)*p.k,0),dn=plan().reduce((a,p)=>a+L_(p)*Math.min(cnt(p),p.k),0),nd=plan().filter(p=>stat(p)==='done').length;
  $('prog').textContent=`${nd}/${plan().length} lõiku · ${(dn/1000).toFixed(1)}/${(tot/1000).toFixed(1)} km`;$('mt').style.width=(tot?dn/tot*100:0)+'%'}
 function focus(p){const sg=p&&segsAll()[p.s];if(sg)map.fitBounds(L.latLngBounds(sg.g),{padding:[40,40],maxZoom:17})}
@@ -200,8 +210,8 @@ function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coo
  if(st.auto!==false&&PL())detect(x,y,pos.timestamp)}
 function detect(x,y,now){let changed=false,credited=null;now=now||Date.now();
  for(const id in samp){const sp=samp[id],ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done');if(!ps.length)continue;
-  if(sp.t&&now-sp.t>600000)sp.hit.clear();
-  sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<18&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true}});
+  if(sp.t&&now-sp.t>(sp.area?3600000:600000))sp.hit.clear();const rad=sp.area?6:18;
+  sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true}});
   if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=(PL().done[p.o]||0)+1;logEv(p,'GPS',now);sp.hit.clear();credited=p;save()}}
  if(credited){if(stat(credited)==='done'&&sel===credited)sel=null;render();const sg=segsAll()[credited.s];$('gps').textContent=`+1 läbimine: ${sg?sg.n:''}`}
  else if(changed){const n2=Date.now();if(!lastT||n2-lastT>3000){lastT=n2;card()}}}
