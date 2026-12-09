@@ -42,6 +42,7 @@ function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(p=>m(p[0],
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([59.428,24.535],15);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const COL={todo:'#d1352b',part:'#f08c00',done:'#1f9d55'};
+for(const el of document.querySelectorAll('#map .ctl,#map .gps,#map .draw,#map .cutbar,#map .hint')){L.DomEvent.disableClickPropagation(el);L.DomEvent.disableScrollPropagation(el)}
 const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
 const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
 function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));if(all.length)map.fitBounds(L.latLngBounds(all),{padding:[10,10]});else if(me)map.setView(me,16)}
