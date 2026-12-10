@@ -167,6 +167,9 @@ class MainActivity : Activity() {
                 if (f.exists()) f.readText(Charsets.UTF_8) else ""
             } catch (e: Exception) { "" }
         }
+        @JavascriptInterface fun deviceId(): String = try {
+            android.provider.Settings.Secure.getString(this@MainActivity.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
+        } catch (e: Exception) { "" }
         @JavascriptInterface fun setLive(topic: String, name: String, id: String) {
             getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit().putString("topic", topic).putString("name", name).putString("id", id).apply()
         }
