@@ -14,6 +14,7 @@ for(const id in BUILTIN)if(!st.plans[id])st.plans[id]=newBuiltin(id);
 if(!st.hist)st.hist=[];if(!st.trk)st.trk=[];if(!st.seeded)st.seeded=[];
 for(const tid in (window.TEMPLATES||{})){if(st.seeded.includes(tid)||st.plans[tid])continue;const T=TEMPLATES[tid],p={name:T.name,sid:tid,segs:{},plan:[],done:{},obs:[]};
  T.items.forEach((it,i)=>{const sid='t'+(i+1);p.segs[sid]={n:it[0],l:0,g:[],pend:{q:it[1],tw:it[2],kind:it[4]}};p.plan.push({o:i+1,s:sid,k:it[3],t:it[5]||''})});st.plans[tid]=p;st.seeded.push(tid)}
+for(const tid in (window.TEMPLATES||{}))for(const k in st.plans){const q=st.plans[k];if(k!==tid&&!q.builtin&&q.name===TEMPLATES[tid].name&&!Object.values(q.segs||{}).some(x=>x.g&&x.g.length)&&!Object.keys(q.done||{}).length){delete st.plans[k];if(st.cur===k)st.cur=tid}}
 if(st.cur!==FREE&&!st.plans[st.cur])st.cur='tabasalu';
 let saveT=null;const save=()=>{clearTimeout(saveT);saveT=setTimeout(saveNow,150)};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});window.addEventListener('pagehide',()=>saveNow());
@@ -65,7 +66,8 @@ function drawObs(){obLayer.clearLayers();for(const o of obsArr()){const c=o.tmp?
 function planSelect(){const s=$('psel');const ids=Object.keys(st.plans);
  s.innerHTML=ids.map(id=>`<option value="${esc(id)}">${esc(st.plans[id].name)}</option>`).join('')+`<option value="${FREE}">Vaba sõit (ainult jälgimine)</option><option value="__new">＋ Uus rada…</option>`;s.value=st.cur}
 $('psel').onchange=e=>{const v=e.target.value;if(v==='__new'){e.target.value=st.cur;openNew();return}switchPlan(v)};
-function switchPlan(id){if(drawing)stopDraw();st.cur=id;sel=null;undo=null;editing=false;buildSamp();save();render();fitPlan()}
+function switchPlan(id){if(drawing)stopDraw();st.cur=id;sel=null;undo=null;editing=false;buildSamp();save();render();fitPlan();autoFind()}
+function autoFind(){const p=PL();if(!p||p.autoTried)return;const n=p.plan.filter(q=>{const s=SG()[q.s];return s&&s.pend&&(s.pend.kind==='tee'||s.pend.kind==='osa')}).length;if(!n)return;p.autoTried=1;save();setTimeout(findAll,400)}
 let newFrom=null;
 function openNew(from){newFrom=from||null;$('ndt').textContent=from?'Salvesta sõit rajaks':'Uus rada';$('nname').value='';$('ndlg').classList.add('on');setTimeout(()=>$('nname').focus(),50)}
 $('ncan').onclick=()=>$('ndlg').classList.remove('on');
@@ -324,21 +326,22 @@ $('kdlg').onclick=e=>{const a=e.target.dataset.k;if(!a)return;$('kdlg').classLis
  buildSamp();save();render();focus(keep)};
 // ---------- märkimata kohtade otsing ----------
 async function nomWays(q,tw){const town=s=>{const l=s.toLowerCase(),t=tw.toLowerCase();return l===t||[' küla',' alevik',' alev',' linn'].some(x=>l===t+x)};
- const go=async qq=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=40&countrycodes=ee&polygon_geojson=1&q='+encodeURIComponent(qq)).then(r=>r.json());return r.filter(x=>x.class==='highway'&&x.geojson&&x.display_name.split(', ').slice(1,3).some(town))};
+ const go=async qq=>{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=40&countrycodes=ee&polygon_geojson=1&q='+encodeURIComponent(qq)).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()});return r.filter(x=>x.class==='highway'&&x.geojson&&x.display_name.split(', ').slice(1,3).some(town))};
  let res=await go(q+', '+tw);const b2=q.replace(/\s+(tee|tänav|tn|põik|maantee|mnt)$/i,'');const W=()=>new Promise(r=>setTimeout(r,1100));if(!res.length&&b2!==q){await W();res=await go(b2+', '+tw)}
  if(!res.length){await W();const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=40&countrycodes=ee&polygon_geojson=1&q='+encodeURIComponent(q+', Harku vald')).then(r=>r.json());res=r.filter(x=>x.class==='highway'&&x.geojson&&x.display_name.split(', ')[0].toLowerCase()===q.toLowerCase()&&/Harku vald/.test(x.display_name))}
  const ways=[];for(const x of res){const G=x.geojson;const ls=G.type==='LineString'?[G.coordinates]:G.type==='MultiLineString'?G.coordinates:[];for(const l of ls)ways.push(l.map(c=>[+c[1].toFixed(6),+c[0].toFixed(6)]))}
  const seen=new Set();return chains(ways.filter(w=>{const k=JSON.stringify(w);if(seen.has(k))return false;seen.add(k);return true}))}
 async function findPending(p){const pl=PL(),sg=SG()[p.s];if(!sg||!sg.pend)return'';const{q,tw,kind}=sg.pend;
- let ch=[];try{ch=await nomWays(q,tw)}catch(e){return'Otsing ebaõnnestus – kas internet töötab?'}
+ let ch=[];try{ch=await nomWays(q,tw)}catch(e){return'Otsing ebaõnnestus – kas internet töötab? ('+(e&&e.message||e)+')'}
  if(!ch.length)return`„${q}“ ei leitud asulast ${tw}. Joonista see ise ✏.`;
  sg.g=ch[0];sg.l=lenOf(ch[0]);delete sg.pend;let ix=plan().indexOf(p);
  ch.slice(1).forEach((g,j)=>{const id=p.s+'_'+(j+2);pl.segs[id]={n:sg.n+' (osa '+(j+2)+')',l:lenOf(g),g};plan().splice(++ix,0,{o:Math.max(0,...plan().map(q=>q.o))+1,s:id,k:p.k,t:p.t})});
  buildSamp();save();render();return`Leitud${ch.length>1?` (${ch.length} osa)`:''}.${kind==='osa'?' Lõika nüüd ✂ õigest kohast.':''}`}
-async function findAll(){const L2=plan().filter(p=>{const s=SG()[p.s];return s&&s.pend&&(s.pend.kind==='tee'||s.pend.kind==='osa')});let ok=0,bad=[];
+async function findAll(){const L2=plan().filter(p=>{const s=SG()[p.s];return s&&s.pend&&(s.pend.kind==='tee'||s.pend.kind==='osa')});let ok=0,bad=[],err='';
  ask('Otsin tänavaid…',`0 / ${L2.length}`,null);$('dn').textContent='Peata';let stop=false;$('dn').onclick=()=>{stop=true;$('dlg').classList.remove('on')};
- for(let i=0;i<L2.length&&!stop;i++){const sg=SG()[L2[i].s];const r=await findPending(L2[i]);if(SG()[L2[i].s]&&!SG()[L2[i].s].pend)ok++;else bad.push(sg?sg.n:'?');$('dm').textContent=`${i+1} / ${L2.length} · leitud ${ok}`;await new Promise(r=>setTimeout(r,1200))}
+ for(let i=0;i<L2.length&&!stop;i++){const sg=SG()[L2[i].s];const r=await findPending(L2[i]);if(/ebaõnnestus/.test(r)){err=r;if(i===0&&!ok){bad=[];break}}if(SG()[L2[i].s]&&!SG()[L2[i].s].pend)ok++;else bad.push(sg?sg.n:'?');$('dm').textContent=`${i+1} / ${L2.length} · leitud ${ok}`;await new Promise(r=>setTimeout(r,1200))}
  $('dn').textContent='Tühista';$('dn').onclick=()=>$('dlg').classList.remove('on');
+ if(err&&!ok){PL().autoTried=0;save();ask('Otsing ei õnnestunud','Tänavaid ei saanud kaardilt otsida – kontrolli, et telefonis oleks internet, ja proovi uuesti: ⋯ → „Leia kõik tänavad kaardilt“.',null);return}
  ask('Otsing valmis',`Leitud ${ok} tänavat.${bad.length?` Ei leitud: ${bad.join(', ')} – need saad ise joonistada ✏.`:''} Kontrolli kaardilt ja lõika ✂ need, mida lükkad ainult osaliselt.`,null);fitPlan()}
 // ---------- raja jagamine ----------
 function sharePlan(){const p=PL();if(!p)return;if(!p.sid)p.sid=p.builtin||('r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));save();
@@ -368,5 +371,5 @@ $('impf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileRe
 // ---------- start ----------
 planSelect();buildSamp();
 if(NAT&&NAT.isRunning())window.nativeGps('on');
-render();fitPlan();
+render();fitPlan();autoFind();
 }
