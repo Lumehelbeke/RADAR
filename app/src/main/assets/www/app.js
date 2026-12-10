@@ -102,7 +102,7 @@ $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classLi
  if(a==='new')openNew();
  if(a==='ren'){$('ndt').textContent='Nimeta rada ümber';$('nname').value=p.name;$('ndlg').classList.add('on');$('nok').onclick=()=>{p.name=$('nname').value.trim()||p.name;$('ndlg').classList.remove('on');restoreNok();save();planSelect();render()}}
  if(a==='orig')ask('Taasta algne rada?','Järjekord, kordade arv ja kustutatud lõigud lähevad tagasi algseks. Tehtud märked jäävad alles.',()=>{p.plan=clone(BUILTIN[p.builtin].plan);delete p.extra;buildSamp();save();render()});
- if(a==='del')ask('Kustuta rada?',`Rada „${p.name}“ kustutatakse koos tema lõikude ja takistustega. Tööpäevik jääb alles.`,()=>{delete st.plans[st.cur];planSelect();switchPlan('tabasalu')})};
+ if(a==='del')ask('Kustuta rada?',`Rada „${p.name}“ kustutatakse koos tema lõikude ja takistustega. Tööpäevik jääb alles.`,()=>{(st.delPk||(st.delPk=[])).push(pkey(st.plans[st.cur],st.cur));delete st.plans[st.cur];planSelect();switchPlan('tabasalu')})};
 const nokDefault=$('nok').onclick;function restoreNok(){$('nok').onclick=nokDefault;$('nok').textContent='Loo'}
 function renameSeg(p){const pl=PL(),sg=SG()[p.s];if(!sg)return;$('ndt').textContent=sg.a?'Muuda ala nime':'Muuda lõigu nime';$('nname').value=sg.n;$('nok').textContent='Salvesta';$('ndlg').classList.add('on');setTimeout(()=>$('nname').select(),50);
  $('nok').onclick=()=>{const n=$('nname').value.trim();if(n&&n!==sg.n){if(pl.builtin&&!(pl.extra&&pl.extra[p.s]))(pl.extra||(pl.extra={}))[p.s]=Object.assign({},sg,{n});else sg.n=n}$('ndlg').classList.remove('on');restoreNok();save();render()}}
@@ -114,7 +114,7 @@ function startDraw(area,target,ext){if(!PL())return;dArea=!!area;dTarget=target|
 function stopDraw(){dMk.clearLayers();dTarget=null;dExt=null;drawing=false;dpts=[];dgeo=[];drawLayer.clearLayers();$('map').classList.remove('drawing')}
 const dMk=L.layerGroup().addTo(map);let dDrag=false;
 function drawMarkers(){dMk.clearLayers();dpts.forEach((p,i)=>{const fixed=dExt&&i===0;const mk=L.marker(p,{draggable:!fixed,icon:L.divIcon({className:'dpt',html:'<i></i>',iconSize:[34,34]}),zIndexOffset:1200}).addTo(dMk);
-  mk.on('dragstart',()=>{dDrag=true});mk.on('drag',e=>{const ll=e.target.getLatLng();dpts[i]=[+ll.lat.toFixed(6),+ll.lng.toFixed(6)];dgeo=[];updDraw()});
+  mk.on('dragstart',()=>{dDrag=true});mk.on('drag',e=>{const ll=e.target.getLatLng();dpts[i]=[+ll.lat.toFixed(6),+ll.lng.toFixed(6),dpts[i][2]];dgeo=[];updDraw()});
   mk.on('dragend',()=>{setTimeout(()=>{dDrag=false},50);route();updDraw()})})}
 function updDraw(){drawLayer.clearLayers();if(!dDrag)drawMarkers();
  const g=dgeo.length?dgeo:dpts;if(dArea){if(g.length>2)L.polygon(g,{color:'#7c3aed',weight:3,fillOpacity:.3}).addTo(drawLayer);else if(g.length>1)L.polyline(g,{color:'#7c3aed',weight:3}).addTo(drawLayer);
@@ -123,21 +123,22 @@ function updDraw(){drawLayer.clearLayers();if(!dDrag)drawMarkers();
  if(dExt){const eg=SG()[dExt];if(eg&&eg.g.length>1)L.polyline(eg.g,{color:'#7c3aed',weight:5,opacity:.4,dashArray:'8 8',interactive:false}).addTo(drawLayer)}
  $('dinfo').textContent=dExt&&dpts.length<2?'Puuduta kohta, kuhu lõik pikeneb – algab lähimast otsast.':!dpts.length?'Puuduta kaardil lõigu algust.':dpts.length===1?'Nüüd puuduta lõigu lõppu (või järgmist käänu).':`Lõik ${lenOf(g)} m. Lisa punkte või salvesta.`;
  $('dfol').classList.toggle('on',follow2);$('dfol').textContent=follow2?'Järgi teid: sees':'Järgi teid: väljas'}
-async function route(){const my=++dreq;if(dArea){dgeo=[];updDraw();return}if(dpts.length<2){dgeo=[];updDraw();return}
- if(!follow2){dgeo=dpts.slice();updDraw();return}
- $('dinfo').textContent='Otsin teed…';
- try{const c=dpts.map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)}`).join(';');
-  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson`).then(r=>r.json());
-  if(my!==dreq)return;if(r.code!=='Ok')throw 0;dgeo=r.routes[0].geometry.coordinates.map(q=>[+q[1].toFixed(6),+q[0].toFixed(6)])}
- catch(e){if(my!==dreq)return;dgeo=dpts.slice();$('dinfo').textContent='Teed ei leitud (internet?), kasutan sirget joont.'}
- updDraw()}
+async function route(){const my=++dreq;if(dArea||dpts.length<2){dgeo=[];updDraw();return}
+ // iga lõik punktide vahel kas järgib teed või on sirge – vastavalt sellele, kas "Järgi teid" oli punkti lisamisel sees
+ const fol=k=>dpts[k][2]!==0;
+ if(!dpts.some((p,k)=>k>0&&fol(k))){dgeo=dpts.map(p=>[p[0],p[1]]);updDraw();return}
+ $('dinfo').textContent='Otsin teed…';let out=[],fail=false;
+ for(let i=1;i<dpts.length;){let j=i;const f=fol(i);while(j+1<dpts.length&&fol(j+1)===f)j++;const pts=dpts.slice(i-1,j+1);let g=pts.map(p=>[p[0],p[1]]);
+  if(f){try{const c=pts.map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)}`).join(';');const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson`).then(r=>r.json());if(r.code!=='Ok')throw 0;g=r.routes[0].geometry.coordinates.map(q=>[+q[1].toFixed(6),+q[0].toFixed(6)])}catch(e){fail=true}}
+  if(my!==dreq)return;for(const q of g){const l=out[out.length-1];if(!l||l[0]!==q[0]||l[1]!==q[1])out.push(q)}i=j+1}
+ dgeo=out;updDraw();if(fail)$('dinfo').textContent='Teed ei leitud (internet?), kasutan sirget joont.'}
 map.on('click',e=>{if(dDrag)return;if(mergeP){mergeAt(e.latlng);return}if(cutP){cutAt(e.latlng);return}if(addMode){setAdd(false);openOb({la:e.latlng.lat,lo:e.latlng.lng,t:'muu',n:'',tmp:false});return}
- if(!drawing)return;if(dExt&&!dpts.length){const eg=SG()[dExt].g,a=eg[0],b=eg[eg.length-1],c=[e.latlng.lat,e.latlng.lng],d2=q=>(q[0]-c[0])**2+((q[1]-c[1])*.5)**2;dpts.push((d2(a)<d2(b)?a:b).slice())}dpts.push([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)]);updDraw();route()});
+ if(!drawing)return;if(dExt&&!dpts.length){const eg=SG()[dExt].g,a=eg[0],b=eg[eg.length-1],c=[e.latlng.lat,e.latlng.lng],d2=q=>(q[0]-c[0])**2+((q[1]-c[1])*.5)**2;dpts.push((d2(a)<d2(b)?a:b).slice())}dpts.push([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6),follow2?1:0]);updDraw();route()});
 $('dund').onclick=()=>{dpts.pop();if(dExt&&dpts.length===1)dpts.pop();route();updDraw()};
-$('dfol').onclick=()=>{follow2=!follow2;route();updDraw()};
+$('dfol').onclick=()=>{follow2=!follow2;updDraw();toast(follow2?'Järgmised punktid järgivad teed':'Järgmised punktid: sirge joon, teed ei järgita')};
 $('dcan').onclick=()=>stopDraw();
 let spass=1,squeue=[];
-$('dok').onclick=()=>{const g=dgeo.length?dgeo:dpts;if(g.length<(dArea?3:2)){$('dinfo').textContent=dArea?'Lisa vähemalt kolm nurka.':'Lisa vähemalt kaks punkti.';return}
+$('dok').onclick=()=>{const g=dgeo.length?dgeo:dpts.map(p=>[p[0],p[1]]);if(g.length<(dArea?3:2)){$('dinfo').textContent=dArea?'Lisa vähemalt kolm nurka.':'Lisa vähemalt kaks punkti.';return}
  if(dExt){editSnap('pikendamine');const p=PL(),old=SG()[dExt],eg=old.g,E=g[0],atEnd=eg[eg.length-1][0]===dpts[0][0]&&eg[eg.length-1][1]===dpts[0][1];
   const ng=atEnd?eg.concat(g.slice(1)):g.slice().reverse().slice(0,-1).concat(eg);const nw=Object.assign({},old,{g:ng,l:lenOf(ng)});
   if(p.builtin)(p.extra||(p.extra={}))[dExt]=nw;else p.segs[dExt]=nw;const id=dExt;stopDraw();buildSamp();save();sel=plan().find(q=>String(q.s)===String(id))||null;render();return}
@@ -145,7 +146,7 @@ $('dok').onclick=()=>{const g=dgeo.length?dgeo:dpts;if(g.length<(dArea?3:2)){$('
  $('sname').value=dArea?'Parkla':'';spass=1;for(const b of $('spass').children)b.classList.toggle('on',b.dataset.k==='1');$('sdlg').classList.add('on')};
 $('spass').onclick=e=>{const b=e.target.closest('button');if(!b)return;spass=+b.dataset.k;for(const x of $('spass').children)x.classList.toggle('on',x===b)};
 $('scan').onclick=()=>{$('sdlg').classList.remove('on');squeue=[];if(!drawing){dgeo=[];drawLayer.clearLayers()}};
-$('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts).slice();
+$('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts.map(p=>[p[0],p[1]])).slice();
  const isA=dArea&&drawing,id='c'+Date.now(),name=$('sname').value.trim()||(isA?'Parkla':`Lõik ${plan().length+1}`);
  const tgt=p.builtin?(p.extra||(p.extra={})):S;tgt[id]=isA?{n:name,l:areaOf(g),g,a:1}:{n:name,l:lenOf(g),g};
  const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push({o,s:id,k:spass,t:''});
@@ -418,6 +419,7 @@ window.nativeImportError=m=>ask('Faili ei saanud avada',String(m||''),null);
 $('impf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importPlan(r.result);r.readAsText(f);e.target.value=''};
 // ---------- teised traktorid (asukoha jagamine) ----------
 if(!st.live)st.live={on:false,code:'',name:'',id:'d'+Math.random().toString(36).slice(2,10)};
+if(!st.live.blk)st.live.blk={};
 const LV=st.live,others={},othLayer=L.layerGroup().addTo(map);let lvLast=0;
 const topic=()=>'radar-'+LV.code.toLowerCase().replace(/[^a-z0-9]/g,'');
 function lvNative(){try{if(NAT&&NAT.setLive)NAT.setLive(LV.on&&LV.code?topic():'',LV.name||'',LV.id)}catch(e){}}
@@ -425,26 +427,33 @@ function lvPub(){if(!LV.on||!LV.code||!me)return;if(NAT&&NAT.isRunning()&&NAT.se
  fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,la:+me[0].toFixed(6),lo:+me[1].toFixed(6)})}).catch(()=>{})}
 async function lvFetch(){if(!LV.on||!LV.code||document.hidden)return;let t;try{t=await fetch('https://ntfy.sh/'+topic()+'/json?poll=1&since=15m').then(r=>{if(!r.ok)throw 0;return r.text()})}catch(e){$('blv').classList.add('warn');return}
  $('blv').classList.remove('warn');
- let chg=false;for(const line of t.split('\n')){let m,d;try{m=JSON.parse(line);if(m.event!=='message')continue;d=JSON.parse(m.message)}catch(e){continue}
-  if(d&&d.ty==='d'&&d.id!==LV.id){if(lvApply(d))chg=true;continue}
-  if(!d||!d.id||d.id===LV.id||typeof d.la!=='number')continue;const tt=(m.time||0)*1000;const o=others[d.id]||(others[d.id]={n:'',pts:[]});if(d.n)o.n=d.n;if(!o.pts.some(p=>p[2]===tt))o.pts.push([d.la,d.lo,tt])}
+ let chg=false;const pm={};for(const line of t.split('\n')){let m,d;try{m=JSON.parse(line);if(m.event!=='message')continue;d=JSON.parse(m.message)}catch(e){continue}
+  if(!d||!d.id||d.id===LV.id||LV.blk[d.id])continue;
+  if(d.ty==='p'&&m.attachment){const k=d.id+'|'+d.pk;if(!pm[k]||pm[k][0].time<m.time)pm[k]=[m,d];continue}
+  if(d.ty==='d'){if(lvApply(d))chg=true;continue}
+  if(typeof d.la!=='number')continue;if(!others[d.id])lvPlanT={};const tt=(m.time||0)*1000;const o=others[d.id]||(others[d.id]={n:'',pts:[]});if(d.n)o.n=d.n;if(!o.pts.some(p=>p[2]===tt))o.pts.push([d.la,d.lo,tt])}
  for(const id in others){const o=others[id];o.pts=o.pts.filter(p=>Date.now()-p[2]<15*60e3).sort((a,b)=>a[2]-b[2]);if(!o.pts.length)delete others[id]}
- if(chg){lvSig=doneSig();buildSamp();save();render()}lvDraw()}
+ if(chg){lvSig=doneSig();buildSamp();save();render()}lvDraw();
+ for(const k in pm){const[m,d]=pm[k];await lvRecvPlan(m,d)}}
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'praegu':m+' min tagasi'};
 function lvDraw(){othLayer.clearLayers();if(LV.on)for(const id in others){const o=others[id],last=o.pts[o.pts.length-1];
   if(o.pts.length>1)L.polyline(o.pts.map(p=>[p[0],p[1]]),{color:'#ea580c',weight:4,opacity:.55,interactive:false}).addTo(othLayer);
   L.marker([last[0],last[1]],{icon:L.divIcon({className:'oth',html:`<div class="othb">🚜 ${esc(o.n||'?')}<small>${ago(last[2])}</small></div><i></i>`,iconSize:[0,0]}),zIndexOffset:900}).addTo(othLayer).on('click',()=>map.setView([last[0],last[1]],17))}
  const n=LV.on?Object.keys(others).length:0;$('blv').textContent=n?'🚜'+n:'📡';$('blv').classList.toggle('on',!!LV.on);if($('ldlg').classList.contains('on'))lvList()}
-function lvList(){const k=Object.keys(others);$('lst').innerHTML=!LV.on?'':k.length?k.map(id=>{const o=others[id],l=o.pts[o.pts.length-1];return`<button class="b" data-id="${id}" style="width:100%;margin:0 0 6px;text-align:left">🚜 <b>${esc(o.n||'?')}</b> · ${ago(l[2])}</button>`}).join(''):'<p style="color:var(--mut);margin:0 0 8px">Teisi pole praegu näha. Nad peavad olema sama koodiga ja jagamine sisse lülitatud.</p>';
+function lvList(){const k=Object.keys(others).filter(id=>!LV.blk[id]);$('lst').innerHTML=(!LV.on?'':k.length?k.map(id=>{const o=others[id],l=o.pts[o.pts.length-1];return`<div style="display:flex;gap:6px;margin:0 0 6px"><button class="b" data-id="${id}" style="flex:1;text-align:left">🚜 <b>${esc(o.n||'?')}</b> · ${ago(l[2])}</button><button class="b" data-blk="${id}" title="Blokeeri">🚫</button></div>`}).join(''):'<p style="color:var(--mut);margin:0 0 8px">Teisi pole praegu näha. Nad peavad olema sama koodiga ja jagamine sisse lülitatud.</p>')
+  +Object.keys(LV.blk).map(id=>`<button class="b" data-unb="${id}" style="width:100%;margin:0 0 6px;text-align:left;color:var(--mut)">🚫 ${esc(LV.blk[id]||'?')} on blokeeritud · <u>Luba uuesti</u></button>`).join('');
  $('lon').textContent=LV.on?'Lülita välja':'Lülita sisse';$('lon').classList.toggle('p',!LV.on)}
-$('lst').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;const o=others[id];if(!o)return;const l=o.pts[o.pts.length-1];$('ldlg').classList.remove('on');follow=false;$('bf').classList.remove('on');map.setView([l[0],l[1]],17)};
+$('lst').onclick=e=>{const bk=e.target.closest('[data-blk]')?.dataset.blk,ub=e.target.closest('[data-unb]')?.dataset.unb;
+ if(bk){const nm=(others[bk]&&others[bk].n)||'?';$('ldlg').classList.remove('on');ask(`Blokeeri ${nm}?`,'Sa ei näe enam tema traktorit ega võta vastu tema tehtud märkeid ja raja muudatusi. Saad hiljem uuesti lubada.',()=>{LV.blk[bk]=nm;delete others[bk];save();lvDraw()});return}
+ if(ub){delete LV.blk[ub];save();lvList();lvFetch();return}
+ const id=e.target.closest('[data-id]')?.dataset.id;const o=others[id];if(!o)return;const l=o.pts[o.pts.length-1];$('ldlg').classList.remove('on');follow=false;$('bf').classList.remove('on');map.setView([l[0],l[1]],17)};
 $('blv').onclick=()=>{if(!LV.code)LV.code='LUMI-'+Math.random().toString(36).slice(2,6).toUpperCase();$('lname').value=LV.name||'';$('lcode').value=LV.code;lvList();$('ldlg').classList.add('on')};
 $('lcan').onclick=()=>$('ldlg').classList.remove('on');
 $('lnear').onclick=()=>{$('ldlg').classList.remove('on');nearestTodo()};
 $('lon').onclick=()=>{const nm=$('lname').value.trim(),cd=$('lcode').value.trim().toUpperCase();
  if(!LV.on){if(!nm){$('lname').focus();$('lname').placeholder='Kirjuta oma nimi!';return}if(cd.replace(/[^A-Z0-9]/g,'').length<4){$('lcode').focus();return}
   if(cd!==LV.code)for(const k in others)delete others[k];LV.name=nm;LV.code=cd;LV.on=true;lvLast=0}else LV.on=false;
- save();lvNative();lvPub();lvDraw();lvFetch();lvSnap(true);lvList()};
+ save();lvNative();lvPub();lvDraw();lvFetch();lvSnap(true);lvPlanT={};lvList()};
 // tehtud lõikude sünk: sama raja tehtud märked liiguvad kõigi sama koodiga telefonide vahel
 const pkey=(p,id)=>p.sid||p.builtin||id;
 function doneSig(){const p=PL();if(!p)return'';const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);return JSON.stringify([pkey(p,st.cur),p.rs||0,d])}
@@ -457,6 +466,42 @@ function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)==
  for(const q of p.plan){const v=m.d&&m.d[q.s];if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);c=true}}
  return c&&id===st.cur?true:(c&&save(),false)}
 setInterval(()=>{if(!document.hidden)lvSnap()},3000);
+// raja muudatuste sünk (lõigud, alad, nimed, järjekord, takistused): uuem muudatus võidab, kustutamised liiguvad ka
+const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))|0;return h};
+function ents(p){const E={},S=segStore(p);for(const k in S)E['s:'+k]=S[k];for(const o of (p.obs||[]))E['o:'+o.id]=o;E.meta={name:p.name,plan:p.plan.map(q=>({o:q.o,s:q.s,k:q.k,t:q.t||''}))};return E}
+function track(p){const E=ents(p),first=!p.eh;let ch=false;if(first){p.eh={};p.eu={};p.gone={}}
+ for(const k in E){const h=hsh(JSON.stringify(E[k]));if(p.eh[k]!==h){p.eh[k]=h;p.eu[k]=first?0:Date.now();delete p.gone[k];if(!first)ch=true}}
+ for(const k in p.eh)if(!(k in E)){delete p.eh[k];delete p.eu[k];p.gone[k]=Date.now();ch=true}
+ if(first)save();return ch}
+let lvPlanT={},plDeb=null;
+function lvPubPlan(p,pid){if(!LV.on||!LV.code)return;lvPlanT[pid]=Date.now();const body=JSON.stringify({E:ents(p),eu:p.eu,gone:p.gone});
+ fetch('https://ntfy.sh/'+topic(),{method:'PUT',body,headers:{'Filename':'rada.json','Message':JSON.stringify({id:LV.id,n:encodeURIComponent(LV.name||''),ty:'p',pk:pkey(p,pid)})}}).catch(()=>{})}
+function lvPlanTick(){const p=PL();if(!p||cutP||mergeP)return;const pid=st.cur;
+ if(track(p)){save();clearTimeout(plDeb);plDeb=setTimeout(()=>{if(st.plans[pid])lvPubPlan(st.plans[pid],pid)},4000)}
+ else if(LV.on&&LV.code&&Object.keys(others).length&&Date.now()-(lvPlanT[pid]||0)>10*60e3)lvPubPlan(p,pid)}
+setInterval(()=>{if(!document.hidden)lvPlanTick()},3000);
+const lvSeen=new Set();
+async function lvRecvPlan(m,d){if(lvSeen.has(m.id)||drawing||cutP||mergeP)return;lvSeen.add(m.id);
+ let R;try{R=await fetch(m.attachment.url).then(r=>{if(!r.ok)throw 0;return r.json()})}catch(e){lvSeen.delete(m.id);return}
+ if(!R||!R.E||!R.E.meta)return;
+ let id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===d.pk);
+ if(!id){if((st.delPk||[]).includes(d.pk))return;id=/^p\d+$/.test(d.pk)&&!st.plans[d.pk]?d.pk:'p'+Date.now();st.plans[id]={name:R.E.meta.name||'Rada',segs:{},plan:[],done:{},obs:[]};if(id!==d.pk)st.plans[id].sid=d.pk;track(st.plans[id])}
+ const p=st.plans[id];if(lvMerge(p,id,R)){const who=decodeURIComponent(d.n||'')||'Kolleeg';toast(`🔄 ${who} muutis rada „${p.name}“`);planSelect()}}
+function lvMerge(p,pid,R){if(!p.eh)track(p);const S=segStore(p),eu=R.eu||{};let ch=false;
+ const bySeg={};for(const q of p.plan)if(p.done[q.o])bySeg[q.s]=Math.max(bySeg[q.s]||0,p.done[q.o]);
+ const set=(k,v)=>{if(k==='meta'){if(v.name)p.name=v.name;p.plan=v.plan.map(q=>Object.assign({},q))}else if(k.startsWith('s:'))S[k.slice(2)]=v;else if(k.startsWith('o:')){p.obs=p.obs||[];const i=p.obs.findIndex(o=>'o:'+o.id===k);if(i>=0)p.obs[i]=v;else p.obs.push(v)}};
+ const del=k=>{if(k.startsWith('s:'))delete S[k.slice(2)];else if(k.startsWith('o:'))p.obs=(p.obs||[]).filter(o=>'o:'+o.id!==k)};
+ for(const k in (R.gone||{})){const t=R.gone[k];if(k in p.eh){if(t>(p.eu[k]||0)){del(k);delete p.eh[k];delete p.eu[k];p.gone[k]=t;ch=true}}else p.gone[k]=Math.max(p.gone[k]||0,t)}
+ for(const k in R.E){const ru=eu[k]||0,has=k in p.eh;if(has?ru>(p.eu[k]||0):!(k in p.gone&&p.gone[k]>=ru)){const v=R.E[k];set(k,v);p.eh[k]=hsh(JSON.stringify(k==='meta'?{name:p.name,plan:p.plan}:v));p.eu[k]=ru;delete p.gone[k];ch=true}}
+ if(!ch)return false;
+ const all=p.builtin?Object.assign({},BUILTIN[p.builtin].segs,p.extra||{}):(p.segs||{});
+ p.plan=p.plan.filter(q=>all[q.s]);const used=new Set(p.plan.map(q=>String(q.s)));let mo=Math.max(0,...p.plan.map(q=>q.o));
+ for(const k in S)if(!used.has(String(k))&&!(p.builtin&&BUILTIN[p.builtin].segs[k]))p.plan.push({o:++mo,s:k,k:1,t:''});
+ p.done={};for(const q of p.plan)if(bySeg[q.s])p.done[q.o]=Math.min(bySeg[q.s],q.k);
+ if(pid===st.cur){if(sel&&!p.plan.includes(sel))sel=null;eSnap=null;showEund();buildSamp();render()}
+ save();return true}
+const toastEl=document.createElement('div');toastEl.className='toast';document.body.appendChild(toastEl);let toastT=null;
+function toast(t){toastEl.textContent=t;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),4500)}
 // lähim tegemata lõik
 function nearestTodo(){if(!me){ask('Asukoht puudub','Lülita GPS sisse (📍), siis saan leida lähima tegemata lõigu.',null);return}
  const S=SG(),cl=Math.cos(me[0]*Math.PI/180);let best=null,bd=1e18;
