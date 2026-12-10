@@ -39,6 +39,12 @@ jobs:
           for f in marker-icon.png marker-icon-2x.png marker-shadow.png layers.png layers-2x.png; do
             curl -fsSL $base/images/$f -o app/src/main/assets/www/leaflet/images/$f
           done
+      - name: Grupi kanal (salajane, hoidla seadetest)
+        env:
+          RADAR_TOPIC: ${{ secrets.RADAR_TOPIC }}
+        run: |
+          test -n "$RADAR_TOPIC" || { echo "RADAR_TOPIC puudub"; exit 1; }
+          echo "window.GROUP={topic:'$RADAR_TOPIC'};" > app/src/main/assets/www/group.js
       - name: Ehita
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Nimeta APK
