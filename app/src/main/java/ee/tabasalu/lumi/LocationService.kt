@@ -26,6 +26,8 @@ class LocationService : Service(), LocationListener {
     }
     private var lm: LocationManager? = null
     private var wl: PowerManager.WakeLock? = null
+    private var lastPub = 0L
+    private val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,6 +65,32 @@ class LocationService : Service(), LocationListener {
 
     override fun onLocationChanged(loc: Location) {
         PointStore.add(this, loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else 50f, loc.time)
+        publishLive(loc)
+    }
+
+    /** Asukoha jagamine teistele traktoritele (ntfy.sh kaudu), iga 15 s. */
+    private fun publishLive(loc: Location) {
+        val now = System.currentTimeMillis()
+        if (now - lastPub < 15000L) return
+        val p = getSharedPreferences("live", Context.MODE_PRIVATE)
+        val topic = p.getString("topic", "") ?: ""
+        if (topic.isEmpty()) return
+        lastPub = now
+        val body = org.json.JSONObject()
+            .put("id", p.getString("id", ""))
+            .put("n", p.getString("name", ""))
+            .put("la", Math.round(loc.latitude * 1e6) / 1e6)
+            .put("lo", Math.round(loc.longitude * 1e6) / 1e6)
+            .toString()
+        exec.execute {
+            try {
+                val c = java.net.URL("https://ntfy.sh/" + topic).openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 8000; c.readTimeout = 8000
+                c.setRequestProperty("User-Agent", "RADAR-lumi")
+                c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                c.responseCode; c.disconnect()
+            } catch (_: Exception) {}
+        }
     }
     @Deprecated("old api") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
     override fun onProviderEnabled(p: String) {}

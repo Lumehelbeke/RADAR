@@ -151,6 +151,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stop() { runOnUiThread { stopService() } }
         @JavascriptInterface fun isRunning(): Boolean = LocationService.running
         @JavascriptInterface fun take(): String = PointStore.take(this@MainActivity)
+        @JavascriptInterface fun setLive(topic: String, name: String, id: String) {
+            getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit().putString("topic", topic).putString("name", name).putString("id", id).apply()
+        }
         @JavascriptInterface fun keepScreen(on: Boolean) {
             runOnUiThread {
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
