@@ -449,6 +449,7 @@ $('lst').onclick=e=>{const bk=e.target.closest('[data-blk]')?.dataset.blk,ub=e.t
  const id=e.target.closest('[data-id]')?.dataset.id;const o=others[id];if(!o)return;const l=o.pts[o.pts.length-1];$('ldlg').classList.remove('on');follow=false;$('bf').classList.remove('on');map.setView([l[0],l[1]],17)};
 $('blv').onclick=()=>{if(!LV.code)LV.code='LUMI-'+Math.random().toString(36).slice(2,6).toUpperCase();$('lname').value=LV.name||'';$('lcode').value=LV.code;lvList();$('ldlg').classList.add('on')};
 $('lcan').onclick=()=>$('ldlg').classList.remove('on');
+$('lsync').onclick=()=>{lvPlanT={};lvSnap(true);lvFetch();toast('Saadan ja küsin muudatusi…')};
 $('lnear').onclick=()=>{$('ldlg').classList.remove('on');nearestTodo()};
 $('lon').onclick=()=>{const nm=$('lname').value.trim(),cd=$('lcode').value.trim().toUpperCase();
  if(!LV.on){if(!nm){$('lname').focus();$('lname').placeholder='Kirjuta oma nimi!';return}if(cd.replace(/[^A-Z0-9]/g,'').length<4){$('lcode').focus();return}
@@ -476,9 +477,11 @@ function track(p){const E=ents(p),first=!p.eh;let ch=false;if(first){p.eh={};p.e
 let lvPlanT={},plDeb=null;
 function lvPubPlan(p,pid){if(!LV.on||!LV.code)return;lvPlanT[pid]=Date.now();const body=JSON.stringify({E:ents(p),eu:p.eu,gone:p.gone});
  fetch('https://ntfy.sh/'+topic(),{method:'PUT',body,headers:{'Filename':'rada.json','Message':JSON.stringify({id:LV.id,n:encodeURIComponent(LV.name||''),ty:'p',pk:pkey(p,pid)})}}).catch(()=>{})}
-function lvPlanTick(){const p=PL();if(!p||cutP||mergeP)return;const pid=st.cur;
- if(track(p)){save();clearTimeout(plDeb);plDeb=setTimeout(()=>{if(st.plans[pid])lvPubPlan(st.plans[pid],pid)},4000)}
- else if(LV.on&&LV.code&&Object.keys(others).length&&Date.now()-(lvPlanT[pid]||0)>10*60e3)lvPubPlan(p,pid)}
+function lvPlanTick(){const p=PL(),pid=st.cur;
+ if(p&&!cutP&&!mergeP&&track(p)){save();clearTimeout(plDeb);plDeb=setTimeout(()=>{if(st.plans[pid])lvPubPlan(st.plans[pid],pid)},4000);return}
+ if(!LV.on||!LV.code)return;
+ // kõik rajad saadetakse kohe käivitamisel ja siis iga 10 min tagant (üks rada korraga), et teine telefon saaks ka vanemad muudatused
+ for(const id in st.plans){if(Date.now()-(lvPlanT[id]||0)>10*60e3){const q=st.plans[id];if(!q.eh)track(q);lvPubPlan(q,id);break}}}
 setInterval(()=>{if(!document.hidden)lvPlanTick()},3000);
 const lvSeen=new Set();
 async function lvRecvPlan(m,d){if(lvSeen.has(m.id)||drawing||cutP||mergeP)return;lvSeen.add(m.id);
