@@ -7,7 +7,10 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const clone=o=>JSON.parse(JSON.stringify(o));
 function newBuiltin(id){return{name:BUILTIN[id].name,builtin:id,plan:clone(BUILTIN[id].plan),done:{},obs:[]}}
 let st=null;
-try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+// andmed hoitakse telefonis failis (localStorage'i 5 MB piirang ajas tööpäeviku täis olles salvestamise katki)
+const NS=window.Native&&window.Native.saveState?window.Native:null;
+try{const t=NS&&NS.loadState('main');if(t){st=JSON.parse(t);const h=NS.loadState('hist');st.hist=h?JSON.parse(h):[]}}catch(e){st=null}
+if(!st)try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 if(!st){st={plans:{tabasalu:newBuiltin('tabasalu')},cur:'tabasalu',trk:[],auto:true,sess:null,hist:[]};
  try{const o=JSON.parse(localStorage.getItem(OLDKEY)||'null');if(o&&o.plan){Object.assign(st.plans.tabasalu,{plan:o.plan,done:o.done||{},obs:o.obs||[]});st.trk=o.trk||[];st.auto=o.auto!==false;st.sess=o.sess||null;st.hist=o.hist||[]}}catch(e){}}
 for(const id in BUILTIN)if(!st.plans[id])st.plans[id]=newBuiltin(id);
@@ -18,7 +21,13 @@ for(const tid in (window.TEMPLATES||{}))for(const k in st.plans){const q=st.plan
 if(st.cur!==FREE&&!st.plans[st.cur])st.cur='tabasalu';
 let saveT=null;const save=()=>{clearTimeout(saveT);saveT=setTimeout(saveNow,150)};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});window.addEventListener('pagehide',()=>saveNow());
-function saveNow(){try{localStorage.setItem(KEY,JSON.stringify(st));return true}catch(e){return false}}
+let histSig=null,saveWarned=false;
+function saveNow(){let ok=true;
+ if(NS){const hs=st.hist.length+':'+st.hist.map(s=>s.start+(s.sent?'s':'')).join(',');
+  try{ok=NS.saveState('main',JSON.stringify(st,(k,v)=>k==='hist'?undefined:v));if(ok&&hs!==histSig){ok=NS.saveState('hist',JSON.stringify(st.hist));if(ok)histSig=hs}}catch(e){ok=false}}
+ else try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){ok=false}
+ if(!ok&&!saveWarned){saveWarned=true;setTimeout(()=>ask('Salvestamine ei õnnestunud','Muudatusi ei saanud telefoni salvestada. Telefoni mälu võib olla täis – saada vanad töökorrad arvutisse ja kustuta need tööpäevikust.',null),100)}
+ if(ok)saveWarned=false;return ok}
 const PL=()=>st.cur===FREE?null:st.plans[st.cur];
 const SG=()=>{const p=PL();if(!p)return{};if(p.builtin)return p.extra&&Object.keys(p.extra).length?Object.assign({},BUILTIN[p.builtin].segs,p.extra):BUILTIN[p.builtin].segs;return p.segs||(p.segs={})};
 const plan=()=>PL()?PL().plan:[];
@@ -76,7 +85,7 @@ $('nok').onclick=()=>{const name=$('nname').value.trim()||'Uus rada';const id='p
  st.plans[id]=p;$('ndlg').classList.remove('on');planSelect();switchPlan(id);if(!newFrom)startDraw()};
 $('pmenu').onclick=()=>{const p=PL();$('pdt').textContent=p?p.name:'Vaba sõit';
  const b=[];if(p){const np=p.plan.filter(q=>{const s=SG()[q.s];return s&&s.pend&&(s.pend.kind==='tee'||s.pend.kind==='osa')}).length;if(np)b.push(['findall',`🔎 Leia kõik tänavad kaardilt (${np})`]);b.push(['near','🎯 Lähim tegemata lõik']);b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['area','Lisa parkla / ala']);b.push(['share','Jaga rada (saada fail)']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
- b.push(['imp','Ava saadetud raja fail']);b.push(['new','＋ Uus rada']);
+ b.push(['bak','💾 Varunda kõik andmed']);b.push(['imp','Ava raja või varukoopia fail']);b.push(['new','＋ Uus rada']);
  $('pdb').innerHTML=p?`<p style="color:var(--mut);margin:0">${plan().length} lõiku · ${(plan().reduce((a,q)=>a+(SG()[q.s]&&!SG()[q.s].a?SG()[q.s].l:0),0)/1000).toFixed(1)} km</p>`:'<p style="color:var(--mut);margin:0">Kaart jälgib ainult sinu teekonda. Töö ja tööpäevik töötavad samamoodi.</p>';
  $('pbtns').innerHTML=b.map(([a,t])=>`<button class="b${a==='del'?'':''}" data-a="${a}" ${a==='del'?'style="color:var(--todo);border-color:var(--todo)"':''}>${t}</button>`).join('');$('pdlg').classList.add('on')};
 $('pcan').onclick=()=>$('pdlg').classList.remove('on');
@@ -88,11 +97,15 @@ $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classLi
  if(a==='near')nearestTodo();
  if(a==='share')sharePlan();
  if(a==='imp')$('impf').click();
+ if(a==='bak'){saveNow();const d=new Date(),tag=d.toISOString().slice(0,10),txt=JSON.stringify({radarBackup:1,t:Date.now(),st}),nm=`RADAR_varukoopia_${tag}.json`;
+  if(NAT)NAT.share(JSON.stringify([{name:nm,content:txt}]),'RADAR varukoopia '+tag);else{const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a2.download=nm;a2.click()}}
  if(a==='new')openNew();
  if(a==='ren'){$('ndt').textContent='Nimeta rada ümber';$('nname').value=p.name;$('ndlg').classList.add('on');$('nok').onclick=()=>{p.name=$('nname').value.trim()||p.name;$('ndlg').classList.remove('on');restoreNok();save();planSelect();render()}}
  if(a==='orig')ask('Taasta algne rada?','Järjekord, kordade arv ja kustutatud lõigud lähevad tagasi algseks. Tehtud märked jäävad alles.',()=>{p.plan=clone(BUILTIN[p.builtin].plan);delete p.extra;buildSamp();save();render()});
  if(a==='del')ask('Kustuta rada?',`Rada „${p.name}“ kustutatakse koos tema lõikude ja takistustega. Tööpäevik jääb alles.`,()=>{delete st.plans[st.cur];planSelect();switchPlan('tabasalu')})};
-const nokDefault=$('nok').onclick;function restoreNok(){$('nok').onclick=nokDefault}
+const nokDefault=$('nok').onclick;function restoreNok(){$('nok').onclick=nokDefault;$('nok').textContent='Loo'}
+function renameSeg(p){const pl=PL(),sg=SG()[p.s];if(!sg)return;$('ndt').textContent=sg.a?'Muuda ala nime':'Muuda lõigu nime';$('nname').value=sg.n;$('nok').textContent='Salvesta';$('ndlg').classList.add('on');setTimeout(()=>$('nname').select(),50);
+ $('nok').onclick=()=>{const n=$('nname').value.trim();if(n&&n!==sg.n){if(pl.builtin&&!(pl.extra&&pl.extra[p.s]))(pl.extra||(pl.extra={}))[p.s]=Object.assign({},sg,{n});else sg.n=n}$('ndlg').classList.remove('on');restoreNok();save();render()}}
 $('ncan').addEventListener('click',restoreNok);
 // ---------- lõikude joonistamine ----------
 let drawing=false,dpts=[],dgeo=[],follow2=true,dreq=0,dArea=false,dTarget=null;
@@ -155,10 +168,10 @@ function card(){const p=sel||nextP(),el=$('now');const S=segsAll();
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
- <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg" style="grid-column:1/-1">🔗 Liida teise lõiguga</button>'}</div>`;
+ <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'<button class="b" id="ren" style="grid-column:1/-1">✏ Muuda nime</button>':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg">🔗 Liida teisega</button><button class="b" id="ren">✏ Muuda nime</button>'}</div>`;
  $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
  $('un').onclick=()=>{if(!undo)return;const u=undo;undo=null;if(u.v)PL().done[u.o]=u.v;else delete PL().done[u.o];save();render()};
- $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));}
+ $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));$('ren')&&($('ren').onclick=()=>renameSeg(p));}
 function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',PL().done[p.o]||0,how,PL().name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}}
 function mark(p,v){undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>undo.v)logEv(p,'käsitsi');if(samp[p.s])samp[p.s].hit.clear();save();
  if(PL().done[p.o]>=p.k){sel=null}render()}
@@ -386,6 +399,7 @@ function sharePlan(){const p=PL();if(!p)return;if(!p.sid)p.sid=p.builtin||('r'+D
  if(NAT){NAT.share(JSON.stringify([{name:fn,content:txt}]),`RADAR rada: ${p.name}`);return}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 function importPlan(txt){let d;try{d=JSON.parse(txt)}catch(e){ask('Vigane fail','See fail ei ole RADAR-i rada.',null);return}
+ if(d&&d.radarBackup===1&&d.st&&d.st.plans){ask('Taasta varukoopia?',`Varukoopia on tehtud ${new Date(d.t).toLocaleString('et-EE')}. Kõik praegused rajad, märked ja tööpäevik asendatakse sellega.`,()=>{st=d.st;if(!st.hist)st.hist=[];histSig=null;saveNow();location.reload()});return}
  if(!d||d.radar!==1||!Array.isArray(d.plan)){ask('Vigane fail','See fail ei ole RADAR-i rada.',null);return}
  let id=Object.keys(st.plans).find(k=>st.plans[k].sid===d.sid||(d.builtin&&st.plans[k].builtin===d.builtin));let isNew=false;
  if(!id){if(d.builtin&&BUILTIN[d.builtin]){id=d.builtin;st.plans[id]=newBuiltin(d.builtin)}else{id='p'+Date.now();st.plans[id]={name:d.name,segs:{},plan:[],done:{},obs:[]};isNew=true}}
