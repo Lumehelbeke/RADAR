@@ -199,7 +199,7 @@ $('bo').onclick=()=>setAdd(!addMode);$('oa2').onclick=()=>{setAdd(true);window.s
 $('oa3').onclick=()=>{if(!me){ask('Asukoht puudub','Lülita enne GPS sisse (📍 nupp kaardil).',null);return}openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:false})};
 $('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;for(const x of $('och').children)x.classList.toggle('on',x===b)});
 $('ocan').onclick=()=>$('odlg').classList.remove('on');
-$('osave').onclick=()=>{const O=obsArr();edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O[i]=edit}else{edit.id='o'+Date.now();O.push(edit)}save();$('odlg').classList.remove('on');render()};
+$('osave').onclick=()=>{const O=obsArr();edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O[i]=edit}else{edit.id='o'+Date.now();O.push(edit)}if(st.sess){const L2=st.sess.obs||(st.sess.obs=[]),k=L2.findIndex(o=>o.id===edit.id),c=Object.assign({},edit);if(k>=0)L2[k]=c;else L2.push(c)}save();$('odlg').classList.remove('on');render()};
 $('odel').onclick=()=>{const O=obsArr();const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O.splice(i,1);save();$('odlg').classList.remove('on');render()};
 $('obl').addEventListener('click',e=>{const li=e.target.closest('[data-ob]');if(!li)return;const o=obsArr().find(o=>o.id===li.dataset.ob);if(o){map.setView([o.la,o.lo],18);window.scrollTo({top:0,behavior:'smooth'})}});
 // ---------- GPS ----------
@@ -246,10 +246,10 @@ function work(){const w=$('work');
  const s=st.sess;w.innerHTML=`<div><span style="color:var(--mut)">Töö käib alates ${ftm(s.start)}</span><div class="big" id="wt">${dur(Date.now()-s.start)}</div><span style="color:var(--mut)">${km(s.pts).toFixed(1)} km sõidetud · ${s.ev.length} läbimist</span></div><button class="b" id="we" style="min-height:52px;border-color:var(--todo);color:var(--todo)">Lõpeta töö</button>`;
  $('we').onclick=()=>ask('Lõpeta töö?','Aeg peatatakse ja see kord salvestatakse tööpäevikusse. Sealt saad selle arvutisse saata.',endWork);$('tmr').style.display=''}
 function startWork(){st.sess={start:Date.now(),pts:[],ev:[],plan:PL()?PL().name:'Vaba sõit'};save();if(watch===null)gpsOn();render()}
-function endWork(){const s=st.sess;if(!s)return;pump();if(watch!==null)gpsOff();s.end=Date.now();st.hist.unshift(s);if(st.hist.length>30)st.hist.length=30;st.sess=null;render();
+function endWork(){const s=st.sess;if(!s)return;pump();if(watch!==null)gpsOff();s.end=Date.now();{const m={};for(const o of (s.obs||[]))m[o.id]=o;for(const o of obsArr())m[o.id]=Object.assign({},o);s.obs=Object.values(m).map(o=>Object.assign(o,{tn:o.tn||nearSeg(o)}))}st.hist.unshift(s);if(st.hist.length>30)st.hist.length=30;st.sess=null;render();
  if(!saveNow())ask('Mälu täis','Telefoni mälu sai täis. Saada vanemad korrad arvutisse ja kustuta need tööpäevikust.',null)}
 setInterval(()=>{if(!st.sess)return;const v=dur(Date.now()-st.sess.start);$('tmr').textContent='⏱ '+v;const e=$('wt');if(e)e.textContent=v},1000);
-function hist(){$('hist').innerHTML=st.hist.length?st.hist.map((s,i)=>`<li data-h="${i}"><span class="nm"><b>${fdt(s.start)}–${ftm(s.end)}</b><small>${esc(s.plan||'')}${s.plan?' · ':''}${dur(s.end-s.start)} · ${km(s.pts).toFixed(1)} km · ${s.ev.length} läbimist${s.sent?' · saadetud':''}</small></span>
+function hist(){$('hist').innerHTML=st.hist.length?st.hist.map((s,i)=>`<li data-h="${i}"><span class="nm"><b>${fdt(s.start)}–${ftm(s.end)}</b><small>${esc(s.plan||'')}${s.plan?' · ':''}${dur(s.end-s.start)} · ${km(s.pts).toFixed(1)} km · ${s.ev.length} läbimist${s.obs&&s.obs.length?` · ${s.obs.length} takistust`:''}${s.sent?' · saadetud':''}</small></span>
  <span class="bt"><button data-a="send">Saada arvutisse</button><button data-a="show">Näita kaardil</button><button data-a="mk">Tee rajaks</button><button data-a="del">Kustuta</button></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Lõpetatud töökordi veel pole.</span></li>'}
 let histLine=null;
 $('hist').addEventListener('click',async e=>{const li=e.target.closest('[data-h]');const a=e.target.dataset.a;if(!li||!a)return;const s=st.hist[+li.dataset.h];
@@ -258,13 +258,17 @@ $('hist').addEventListener('click',async e=>{const li=e.target.closest('[data-h]
  if(a==='mk'){if(s.pts.length<2){ask('Sõitu pole','Selles töökorras pole salvestatud sõidujälge.',null);return}openNew(s.pts)}
  if(a==='send'){await sendSess(s);s.sent=true;save();hist()}});
 const iso=t=>new Date(t).toISOString();
+function nearSeg(o){const S=SG(),cl=Math.cos(o.la*Math.PI/180);let best='',bd=1e18;for(const id in S){for(const q of S[id].g||[]){const dx=(q[1]-o.lo)*cl,dy=q[0]-o.la,d=dx*dx+dy*dy;if(d<bd){bd=d;best=S[id].n}}}return Math.sqrt(bd)*111000<150?best:''}
+const sObs=s=>s.obs||obsArr();
 function gpxOf(s){const x=v=>esc(v);const name=`Lumelükkamine ${fdt(s.start)}`;
  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="RADAR" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${x(name)}</name><time>${iso(s.start)}</time></metadata>`+
- obsArr().map(o=>`<wpt lat="${o.la}" lon="${o.lo}"><name>${x((TY[o.t]||['Takistus'])[0])}</name><desc>${x(o.n||'')}</desc></wpt>`).join('')+
+ sObs(s).map(o=>`<wpt lat="${o.la}" lon="${o.lo}"><name>${x((TY[o.t]||['Takistus'])[0]+(o.tn?' – '+o.tn:''))}</name><desc>${x(o.n||'')}</desc></wpt>`).join('')+
  s.ev.map(ev=>{const c=ev[6]||null;return c?`<wpt lat="${c[0]}" lon="${c[1]}"><time>${iso(ev[0])}</time><name>${x(ev[2]+' '+ev[3]+'. läbimine')}</name></wpt>`:''}).join('')+
  `<trk><name>${x(name)}</name><trkseg>${s.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]*1000).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`}
 function csvOf(s){const rows=[['Kuupäev',new Date(s.start).toLocaleDateString('et-EE')],['Rada',s.plan||''],['Algus',ftm(s.start)],['Lõpp',ftm(s.end)],['Kestus',dur(s.end-s.start)],['Sõidetud km',km(s.pts).toFixed(2)],['Läbimisi',s.ev.length],[],['Kellaaeg','Tänav','Läbimine','Kuidas']];
  for(const ev of s.ev)rows.push([new Date(ev[0]).toLocaleTimeString('et-EE'),ev[2],ev[3],ev[4]]);
+ const ob=sObs(s);if(ob.length){rows.push([],['Takistused'],['Tüüp','Märkus','Lähim tänav','Ajutine','Märgitud','Kaart']);
+  for(const o of ob){const t=+String(o.id).slice(1);rows.push([(TY[o.t]||['Takistus'])[0],o.n||'',o.tn||nearSeg(o),o.tmp?'jah':'ei',t?new Date(t).toLocaleString('et-EE'):'',`https://www.openstreetmap.org/?mlat=${o.la}&mlon=${o.lo}#map=19/${o.la}/${o.lo}`])}}
  return '﻿'+rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(';')).join('\r\n')}
 async function sendSess(s){const d=new Date(s.start),tag=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
  const n1=`lumelykkamine_${tag}.gpx`,n2=`lumelykkamine_${tag}.csv`,title=`Lumelükkamine ${fdt(s.start)}: ${dur(s.end-s.start)}, ${km(s.pts).toFixed(1)} km, ${s.ev.length} läbimist`;
