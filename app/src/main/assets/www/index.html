@@ -18,6 +18,7 @@ h1{font:700 22px/1.05 "Barlow Condensed",sans-serif;margin:0;flex:1}
 #map{height:56vh;min-height:320px;position:relative}
 .ctl{position:absolute;right:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:6px}
 .ctl button{width:46px;height:46px;border-radius:10px;border:0;background:#fff;color:#13213a;font:700 20px Barlow;box-shadow:0 1px 4px #0005}
+.oth{position:relative}.othb{position:absolute;left:0;bottom:9px;transform:translateX(-50%);background:#ea580c;color:#fff;border-radius:8px;padding:3px 7px;font:700 13px Barlow;white-space:nowrap;box-shadow:0 1px 4px #0006;text-align:center;line-height:1.1}.othb small{display:block;font-weight:500;font-size:11px;opacity:.9}.oth i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#ea580c;border:3px solid #fff;box-shadow:0 0 3px #0008}
 .ctl button.on{background:var(--hi);color:#fff}.ctl button.warn{background:var(--part);color:#fff}
 .gps{position:absolute;left:10px;top:10px;z-index:500;background:#13213aee;color:#fff;padding:6px 10px;border-radius:10px;font:600 13px Barlow;max-width:60%}
 .hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:500;background:#13213a;color:#fff;padding:8px 12px;border-radius:10px;font-weight:600;display:none}.adding .hint{display:block}
@@ -78,7 +79,7 @@ li .c{font:600 15px Barlow;white-space:nowrap}
 <header><h1>RADAR</h1><span class="prog" id="tmr" style="display:none;background:#1f9d55;padding:2px 8px;border-radius:8px"></span><span class="prog" id="prog">–</span><div class="meter"><i id="mt" style="width:0"></i></div></header>
 <div class="pbar"><select id="psel" aria-label="Rada"></select><button id="pmenu" aria-label="Raja valikud">⋯</button></div>
 <div id="map"><div class="gps" id="gps">GPS: väljas</div>
-<div class="ctl"><button id="bg" title="GPS sisse/välja">📍</button><button id="bf" title="Jälgi mind">◎</button><button id="ba" title="Kogu ala">⤢</button><button id="bo" title="Lisa takistus">⚠</button></div>
+<div class="ctl"><button id="bg" title="GPS sisse/välja">📍</button><button id="bf" title="Jälgi mind">◎</button><button id="ba" title="Kogu ala">⤢</button><button id="bo" title="Lisa takistus">⚠</button><button id="blv" title="Teised traktorid">📡</button></div>
 <div class="draw" id="drawbar"><b id="dinfo">Puuduta kaardil lõigu algust.</b><button id="dund">↶ Tagasi</button><button id="dfol" class="on">Järgi teid</button><button id="dcan">Lõpeta</button><button id="dok" class="go">Salvesta lõik</button></div>
 <div class="hint">Puuduta kaardil takistuse kohta</div>
 <div class="cutbar"><b id="cinfo"></b><button id="ccan">Tühista</button></div></div>
@@ -95,6 +96,7 @@ li .c{font:600 15px Barlow;white-space:nowrap}
 <ol id="hist"></ol>
 <p class="note">Üleval saad valida raja. „Vaba sõit“ ainult jälgib ja salvestab teekonda. Uue raja saad teha ⋯ menüüst: lõike lisad kaardil, puudutades algust ja lõppu, ning rakendus leiab tee ise. Rajaks saab salvestada ka tööpäeviku sõidu. Sõit salvestub ka lukus ekraaniga.</p>
 </main>
+<div class="dlg" id="ldlg"><div><h4>Teised traktorid</h4><p style="color:var(--mut);margin:0 0 6px">Kõik, kellel on sama grupi kood ja jagamine sees, näevad üksteist kaardil. Ütle oma kood kolleegile.</p><input type="text" id="lname" placeholder="Sinu nimi kaardil, nt Sven" maxlength="20"><input type="text" id="lcode" placeholder="Grupi kood" maxlength="20" style="text-transform:uppercase;letter-spacing:2px;font-weight:700"><div id="lst"></div><div class="row"><button class="b" id="lcan">Sulge</button><button class="b p" id="lon">Lülita sisse</button></div></div></div>
 <div class="dlg" id="dlg"><div><h4 id="dt"></h4><p id="dm"></p><div class="row"><button class="b" id="dn">Tühista</button><button class="b" id="dy">Jah</button></div></div></div>
 <div class="dlg" id="mdlg"><div><h4 id="mt2">Tõsta</h4><div class="chips"><button id="m1">Esimeseks</button><button id="mn">Järgmiseks</button><button id="ml">Viimaseks</button></div><p style="margin:8px 0 0;color:var(--mut)">Või uus järjekorranumber:</p><input type="text" inputmode="numeric" id="mnum" placeholder="nt 3"><div class="row"><button class="b" id="mcan">Tühista</button><button class="b" id="mok">Tõsta</button></div></div></div>
 <div class="dlg" id="odlg"><div><h4 id="ot">Takistus</h4><div class="chips" id="och"></div><input type="text" id="onote" placeholder="Märkus (nt kõrge äärekivi paremal)" maxlength="120"><label><input type="checkbox" id="otmp"> Ajutine – kustub uue lumesajuga</label><div class="row"><button class="b" id="odel">Kustuta</button><button class="b" id="ocan">Tühista</button><button class="b p" id="osave">Salvesta</button></div></div></div>

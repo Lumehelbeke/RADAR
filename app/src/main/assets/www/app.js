@@ -214,7 +214,7 @@ $('bg').onclick=()=>watch===null?gpsOn():gpsOff();
 $('bf').onclick=()=>{follow=!follow;$('bf').classList.toggle('on',follow);if(follow&&me)map.panTo(me)};$('bf').classList.toggle('on',follow);
 map.on('dragstart',()=>{follow=false;$('bf').classList.remove('on')});
 $('ba').onclick=()=>{follow=false;$('bf').classList.remove('on');PL()&&plan().length?fitPlan():(st.trk.length?map.fitBounds(trkLine.getBounds(),{padding:[20,20]}):fitPlan())};
-function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coords;me=[la,lo];
+function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coords;me=[la,lo];if(live)lvPub();
  $('gps').textContent=`GPS: täpsus ${Math.round(a)} m`;
  if(!meMk){meMk=L.marker(me,{icon:L.divIcon({className:'me'}),interactive:false,zIndexOffset:1000}).addTo(map);acc=L.circle(me,{radius:a,color:'#2563eb',weight:1,fillOpacity:.08,interactive:false}).addTo(map)}
  else{meMk.setLatLng(me);acc.setLatLng(me).setRadius(a)}
@@ -368,8 +368,36 @@ function importPlan(txt){let d;try{d=JSON.parse(txt)}catch(e){ask('Vigane fail',
 window.nativeImport=txt=>importPlan(txt);
 window.nativeImportError=m=>ask('Faili ei saanud avada',String(m||''),null);
 $('impf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>importPlan(r.result);r.readAsText(f);e.target.value=''};
+// ---------- teised traktorid (asukoha jagamine) ----------
+if(!st.live)st.live={on:false,code:'',name:'',id:'d'+Math.random().toString(36).slice(2,10)};
+const LV=st.live,others={},othLayer=L.layerGroup().addTo(map);let lvLast=0;
+const topic=()=>'radar-'+LV.code.toLowerCase().replace(/[^a-z0-9]/g,'');
+function lvNative(){try{if(NAT&&NAT.setLive)NAT.setLive(LV.on&&LV.code?topic():'',LV.name||'',LV.id)}catch(e){}}
+function lvPub(){if(!LV.on||!LV.code||!me)return;if(NAT&&NAT.isRunning()&&NAT.setLive)return;const now=Date.now();if(now-lvLast<15000)return;lvLast=now;
+ fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,la:+me[0].toFixed(6),lo:+me[1].toFixed(6)})}).catch(()=>{})}
+async function lvFetch(){if(!LV.on||!LV.code||document.hidden)return;let t;try{t=await fetch('https://ntfy.sh/'+topic()+'/json?poll=1&since=15m').then(r=>{if(!r.ok)throw 0;return r.text()})}catch(e){$('blv').classList.add('warn');return}
+ $('blv').classList.remove('warn');
+ for(const line of t.split('\n')){let m,d;try{m=JSON.parse(line);if(m.event!=='message')continue;d=JSON.parse(m.message)}catch(e){continue}
+  if(!d||!d.id||d.id===LV.id||typeof d.la!=='number')continue;const tt=(m.time||0)*1000;const o=others[d.id]||(others[d.id]={n:'',pts:[]});if(d.n)o.n=d.n;if(!o.pts.some(p=>p[2]===tt))o.pts.push([d.la,d.lo,tt])}
+ for(const id in others){const o=others[id];o.pts=o.pts.filter(p=>Date.now()-p[2]<15*60e3).sort((a,b)=>a[2]-b[2]);if(!o.pts.length)delete others[id]}
+ lvDraw()}
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'praegu':m+' min tagasi'};
+function lvDraw(){othLayer.clearLayers();if(LV.on)for(const id in others){const o=others[id],last=o.pts[o.pts.length-1];
+  if(o.pts.length>1)L.polyline(o.pts.map(p=>[p[0],p[1]]),{color:'#ea580c',weight:4,opacity:.55,interactive:false}).addTo(othLayer);
+  L.marker([last[0],last[1]],{icon:L.divIcon({className:'oth',html:`<div class="othb">🚜 ${esc(o.n||'?')}<small>${ago(last[2])}</small></div><i></i>`,iconSize:[0,0]}),zIndexOffset:900}).addTo(othLayer).on('click',()=>map.setView([last[0],last[1]],17))}
+ const n=LV.on?Object.keys(others).length:0;$('blv').textContent=n?'🚜'+n:'📡';$('blv').classList.toggle('on',!!LV.on);if($('ldlg').classList.contains('on'))lvList()}
+function lvList(){const k=Object.keys(others);$('lst').innerHTML=!LV.on?'':k.length?k.map(id=>{const o=others[id],l=o.pts[o.pts.length-1];return`<button class="b" data-id="${id}" style="width:100%;margin:0 0 6px;text-align:left">🚜 <b>${esc(o.n||'?')}</b> · ${ago(l[2])}</button>`}).join(''):'<p style="color:var(--mut);margin:0 0 8px">Teisi pole praegu näha. Nad peavad olema sama koodiga ja jagamine sisse lülitatud.</p>';
+ $('lon').textContent=LV.on?'Lülita välja':'Lülita sisse';$('lon').classList.toggle('p',!LV.on)}
+$('lst').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;const o=others[id];if(!o)return;const l=o.pts[o.pts.length-1];$('ldlg').classList.remove('on');follow=false;$('bf').classList.remove('on');map.setView([l[0],l[1]],17)};
+$('blv').onclick=()=>{if(!LV.code)LV.code='LUMI-'+Math.random().toString(36).slice(2,6).toUpperCase();$('lname').value=LV.name||'';$('lcode').value=LV.code;lvList();$('ldlg').classList.add('on')};
+$('lcan').onclick=()=>$('ldlg').classList.remove('on');
+$('lon').onclick=()=>{const nm=$('lname').value.trim(),cd=$('lcode').value.trim().toUpperCase();
+ if(!LV.on){if(!nm){$('lname').focus();$('lname').placeholder='Kirjuta oma nimi!';return}if(cd.replace(/[^A-Z0-9]/g,'').length<4){$('lcode').focus();return}
+  if(cd!==LV.code)for(const k in others)delete others[k];LV.name=nm;LV.code=cd;LV.on=true;lvLast=0}else LV.on=false;
+ save();lvNative();lvPub();lvDraw();lvFetch();lvList()};
+setInterval(lvFetch,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)lvFetch()});
 // ---------- start ----------
 planSelect();buildSamp();
 if(NAT&&NAT.isRunning())window.nativeGps('on');
-render();fitPlan();autoFind();
+render();fitPlan();autoFind();lvNative();lvDraw();lvFetch();
 }
