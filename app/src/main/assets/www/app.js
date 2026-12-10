@@ -425,22 +425,26 @@ const topic=()=>'radar-'+LV.code.toLowerCase().replace(/[^a-z0-9]/g,'');
 function lvNative(){try{if(NAT&&NAT.setLive)NAT.setLive(LV.on&&LV.code?topic():'',LV.name||'',LV.id)}catch(e){}}
 function lvPub(){if(!LV.on||!LV.code||!me)return;if(NAT&&NAT.isRunning()&&NAT.setLive)return;const now=Date.now();if(now-lvLast<15000)return;lvLast=now;
  fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,la:+me[0].toFixed(6),lo:+me[1].toFixed(6)})}).catch(()=>{})}
-async function lvFetch(){if(!LV.on||!LV.code||document.hidden)return;let t;try{t=await fetch('https://ntfy.sh/'+topic()+'/json?poll=1&since=15m').then(r=>{if(!r.ok)throw 0;return r.text()})}catch(e){$('blv').classList.add('warn');return}
+let lvStat={t:0,err:'',n:0};
+async function lvFetch(){if(!LV.on||!LV.code)return;let t;try{t=await fetch('https://ntfy.sh/'+topic()+'/json?poll=1&since=15m',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})}catch(e){$('blv').classList.add('warn');lvStat.err='Ühendus ebaõnnestus: '+(e&&e.message||e);if($('ldlg').classList.contains('on'))lvList();return}
+ lvStat={t:Date.now(),err:'',n:0};
  $('blv').classList.remove('warn');
  let chg=false;const pm={};for(const line of t.split('\n')){let m,d;try{m=JSON.parse(line);if(m.event!=='message')continue;d=JSON.parse(m.message)}catch(e){continue}
   if(!d||!d.id||d.id===LV.id||LV.blk[d.id])continue;
+  lvStat.n++;
   if(d.ty==='p'&&m.attachment){const k=d.id+'|'+d.pk;if(!pm[k]||pm[k][0].time<m.time)pm[k]=[m,d];continue}
-  if(d.ty==='d'){if(lvApply(d))chg=true;continue}
+  if(d.ty==='d'){try{if(lvApply(d))chg=true}catch(e){lvStat.err='Märgete viga: '+e.message}continue}
   if(typeof d.la!=='number')continue;if(!others[d.id])lvPlanT={};const tt=(m.time||0)*1000;const o=others[d.id]||(others[d.id]={n:'',pts:[]});if(d.n)o.n=d.n;if(!o.pts.some(p=>p[2]===tt))o.pts.push([d.la,d.lo,tt])}
  for(const id in others){const o=others[id];o.pts=o.pts.filter(p=>Date.now()-p[2]<15*60e3).sort((a,b)=>a[2]-b[2]);if(!o.pts.length)delete others[id]}
- if(chg){lvSig=doneSig();buildSamp();save();render()}lvDraw();
- for(const k in pm){const[m,d]=pm[k];await lvRecvPlan(m,d)}}
+ try{if(chg){lvSig=doneSig();buildSamp();save();render()}}catch(e){lvStat.err='Viga: '+e.message}lvDraw();
+ for(const k in pm){const[m,d]=pm[k];try{await lvRecvPlan(m,d)}catch(e){lvStat.err='Raja viga: '+e.message}}if($('ldlg').classList.contains('on'))lvList()}
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'praegu':m+' min tagasi'};
 function lvDraw(){othLayer.clearLayers();if(LV.on)for(const id in others){const o=others[id],last=o.pts[o.pts.length-1];
   if(o.pts.length>1)L.polyline(o.pts.map(p=>[p[0],p[1]]),{color:'#ea580c',weight:4,opacity:.55,interactive:false}).addTo(othLayer);
   L.marker([last[0],last[1]],{icon:L.divIcon({className:'oth',html:`<div class="othb">🚜 ${esc(o.n||'?')}<small>${ago(last[2])}</small></div><i></i>`,iconSize:[0,0]}),zIndexOffset:900}).addTo(othLayer).on('click',()=>map.setView([last[0],last[1]],17))}
  const n=LV.on?Object.keys(others).length:0;$('blv').textContent=n?'🚜'+n:'📡';$('blv').classList.toggle('on',!!LV.on);if($('ldlg').classList.contains('on'))lvList()}
 function lvList(){const k=Object.keys(others).filter(id=>!LV.blk[id]);$('lst').innerHTML=(!LV.on?'':k.length?k.map(id=>{const o=others[id],l=o.pts[o.pts.length-1];return`<div style="display:flex;gap:6px;margin:0 0 6px"><button class="b" data-id="${id}" style="flex:1;text-align:left">🚜 <b>${esc(o.n||'?')}</b> · ${ago(l[2])}</button><button class="b" data-blk="${id}" title="Blokeeri">🚫</button></div>`}).join(''):'<p style="color:var(--mut);margin:0 0 8px">Teisi pole praegu näha. Nad peavad olema sama koodiga ja jagamine sisse lülitatud.</p>')
+  +(LV.on?`<p style="color:var(--mut);margin:0 0 8px;font-size:13px">${lvStat.t?`Viimane ühendus ${new Date(lvStat.t).toLocaleTimeString('et-EE')} · ${lvStat.n} teadet`:'Ühendust pole veel olnud'}${lvStat.err?`<br><b style="color:var(--todo)">${esc(lvStat.err)}</b>`:''}</p>`:'')
   +Object.keys(LV.blk).map(id=>`<button class="b" data-unb="${id}" style="width:100%;margin:0 0 6px;text-align:left;color:var(--mut)">🚫 ${esc(LV.blk[id]||'?')} on blokeeritud · <u>Luba uuesti</u></button>`).join('');
  $('lon').textContent=LV.on?'Lülita välja':'Lülita sisse';$('lon').classList.toggle('p',!LV.on)}
 $('lst').onclick=e=>{const bk=e.target.closest('[data-blk]')?.dataset.blk,ub=e.target.closest('[data-unb]')?.dataset.unb;
@@ -464,7 +468,7 @@ function doneSig(){const p=PL();if(!p)return'';const d={};for(const q of p.plan)
 let lvSig=null,lvSnapT=0;
 function lvSnap(force){if(!LV.on||!LV.code)return;const sig=doneSig();if(!sig)return;if(!force&&sig===lvSig&&Date.now()-lvSnapT<5*60e3)return;lvSig=sig;lvSnapT=Date.now();const [pk,rs,d]=JSON.parse(sig);
  fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d})}).catch(()=>{})}
-function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];let c=false;
+function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];if(!p.done)p.done={};if(!Array.isArray(p.plan))return false;let c=false;
  if((m.rs||0)<(p.rs||0))return false;
  if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};c=true;if(id===st.cur){st.trk=[];trkLine.setLatLngs([])}}
  for(const q of p.plan){const v=m.d&&m.d[q.s];if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);c=true}}
