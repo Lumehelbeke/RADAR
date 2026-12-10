@@ -151,6 +151,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stop() { runOnUiThread { stopService() } }
         @JavascriptInterface fun isRunning(): Boolean = LocationService.running
         @JavascriptInterface fun take(): String = PointStore.take(this@MainActivity)
+        @JavascriptInterface fun saveState(key: String, json: String): Boolean {
+            if (!key.matches(Regex("[a-z]+"))) return false
+            return try {
+                val dir = this@MainActivity.filesDir
+                val tmp = java.io.File(dir, "state_$key.tmp")
+                tmp.writeText(json, Charsets.UTF_8)
+                tmp.renameTo(java.io.File(dir, "state_$key.json"))
+            } catch (e: Exception) { false }
+        }
+        @JavascriptInterface fun loadState(key: String): String {
+            if (!key.matches(Regex("[a-z]+"))) return ""
+            return try {
+                val f = java.io.File(this@MainActivity.filesDir, "state_$key.json")
+                if (f.exists()) f.readText(Charsets.UTF_8) else ""
+            } catch (e: Exception) { "" }
+        }
         @JavascriptInterface fun setLive(topic: String, name: String, id: String) {
             getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit().putString("topic", topic).putString("name", name).putString("id", id).apply()
         }
