@@ -75,7 +75,7 @@ $('nok').onclick=()=>{const name=$('nname').value.trim()||'Uus rada';const id='p
  if(newFrom){const g=simplify(newFrom.map(q=>[q[0],q[1]]),4);if(g.length>1){p.segs.s1={n:name,l:lenOf(g),g};p.plan.push({o:1,s:'s1',k:1,t:'Salvestatud sõidust.'})}}
  st.plans[id]=p;$('ndlg').classList.remove('on');planSelect();switchPlan(id);if(!newFrom)startDraw()};
 $('pmenu').onclick=()=>{const p=PL();$('pdt').textContent=p?p.name:'Vaba sõit';
- const b=[];if(p){const np=p.plan.filter(q=>{const s=SG()[q.s];return s&&s.pend&&(s.pend.kind==='tee'||s.pend.kind==='osa')}).length;if(np)b.push(['findall',`🔎 Leia kõik tänavad kaardilt (${np})`]);b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['area','Lisa parkla / ala']);b.push(['share','Jaga rada (saada fail)']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
+ const b=[];if(p){const np=p.plan.filter(q=>{const s=SG()[q.s];return s&&s.pend&&(s.pend.kind==='tee'||s.pend.kind==='osa')}).length;if(np)b.push(['findall',`🔎 Leia kõik tänavad kaardilt (${np})`]);b.push(['near','🎯 Lähim tegemata lõik']);b.push(['find','Otsi tänav nime järgi']);b.push(['draw','Lisa lõike kaardil']);b.push(['area','Lisa parkla / ala']);b.push(['share','Jaga rada (saada fail)']);b.push(['ren','Nimeta rada ümber']);if(p.builtin)b.push(['orig','Taasta algne järjekord ja lõigud']);else b.push(['del','Kustuta see rada'])}
  b.push(['imp','Ava saadetud raja fail']);b.push(['new','＋ Uus rada']);
  $('pdb').innerHTML=p?`<p style="color:var(--mut);margin:0">${plan().length} lõiku · ${(plan().reduce((a,q)=>a+(SG()[q.s]&&!SG()[q.s].a?SG()[q.s].l:0),0)/1000).toFixed(1)} km</p>`:'<p style="color:var(--mut);margin:0">Kaart jälgib ainult sinu teekonda. Töö ja tööpäevik töötavad samamoodi.</p>';
  $('pbtns').innerHTML=b.map(([a,t])=>`<button class="b${a==='del'?'':''}" data-a="${a}" ${a==='del'?'style="color:var(--todo);border-color:var(--todo)"':''}>${t}</button>`).join('');$('pdlg').classList.add('on')};
@@ -85,6 +85,7 @@ $('pbtns').onclick=e=>{const a=e.target.dataset.a;if(!a)return;$('pdlg').classLi
  if(a==='area')startDraw(true);
  if(a==='find')openFind();
  if(a==='findall')findAll();
+ if(a==='near')nearestTodo();
  if(a==='share')sharePlan();
  if(a==='imp')$('impf').click();
  if(a==='new')openNew();
@@ -180,7 +181,7 @@ $('mn').onclick=()=>{const n=nextP();if(!n||plan()[mvI]===n){moveTo(mvI);return}
 $('mcan').onclick=()=>$('mdlg').classList.remove('on');$('mok').onclick=()=>{const v=parseInt($('mnum').value,10);if(v)moveTo(v-1)};
 let yes=null;function ask(t,mm,f){$('dt').textContent=t;$('dm').textContent=mm;yes=f;$('dy').style.display=f?'':'none';$('dlg').classList.add('on')}
 $('dn').onclick=()=>$('dlg').classList.remove('on');$('dy').onclick=()=>{$('dlg').classList.remove('on');yes&&yes()};
-$('reset').onclick=()=>ask('Uus lumesadu?','Selle raja lõigud märgitakse tegemata ja sõidujälg kustutatakse. Järjekord ja püsivad takistused jäävad alles.',()=>{const p=PL();p.done={};st.trk=[];trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);undo=null;sel=null;save();render()});
+$('reset').onclick=()=>ask('Uus lumesadu?','Selle raja lõigud märgitakse tegemata ja sõidujälg kustutatakse. Järjekord ja püsivad takistused jäävad alles.',()=>{const p=PL();p.done={};p.rs=Date.now();st.trk=[];trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);undo=null;sel=null;save();render()});
 $('trc').onclick=()=>ask('Kustuta sõidujälg?','Sinine joon kaardilt kustutatakse. Läbimised ja tööpäevik jäävad alles.',()=>{st.trk=[];trkLine.setLatLngs([]);save()});
 $('auto').checked=st.auto!==false;$('auto').onchange=e=>{st.auto=e.target.checked;save()};
 // ---------- takistused ----------
@@ -377,10 +378,11 @@ function lvPub(){if(!LV.on||!LV.code||!me)return;if(NAT&&NAT.isRunning()&&NAT.se
  fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,la:+me[0].toFixed(6),lo:+me[1].toFixed(6)})}).catch(()=>{})}
 async function lvFetch(){if(!LV.on||!LV.code||document.hidden)return;let t;try{t=await fetch('https://ntfy.sh/'+topic()+'/json?poll=1&since=15m').then(r=>{if(!r.ok)throw 0;return r.text()})}catch(e){$('blv').classList.add('warn');return}
  $('blv').classList.remove('warn');
- for(const line of t.split('\n')){let m,d;try{m=JSON.parse(line);if(m.event!=='message')continue;d=JSON.parse(m.message)}catch(e){continue}
+ let chg=false;for(const line of t.split('\n')){let m,d;try{m=JSON.parse(line);if(m.event!=='message')continue;d=JSON.parse(m.message)}catch(e){continue}
+  if(d&&d.ty==='d'&&d.id!==LV.id){if(lvApply(d))chg=true;continue}
   if(!d||!d.id||d.id===LV.id||typeof d.la!=='number')continue;const tt=(m.time||0)*1000;const o=others[d.id]||(others[d.id]={n:'',pts:[]});if(d.n)o.n=d.n;if(!o.pts.some(p=>p[2]===tt))o.pts.push([d.la,d.lo,tt])}
  for(const id in others){const o=others[id];o.pts=o.pts.filter(p=>Date.now()-p[2]<15*60e3).sort((a,b)=>a[2]-b[2]);if(!o.pts.length)delete others[id]}
- lvDraw()}
+ if(chg){lvSig=doneSig();buildSamp();save();render()}lvDraw()}
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'praegu':m+' min tagasi'};
 function lvDraw(){othLayer.clearLayers();if(LV.on)for(const id in others){const o=others[id],last=o.pts[o.pts.length-1];
   if(o.pts.length>1)L.polyline(o.pts.map(p=>[p[0],p[1]]),{color:'#ea580c',weight:4,opacity:.55,interactive:false}).addTo(othLayer);
@@ -391,10 +393,29 @@ function lvList(){const k=Object.keys(others);$('lst').innerHTML=!LV.on?'':k.len
 $('lst').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;const o=others[id];if(!o)return;const l=o.pts[o.pts.length-1];$('ldlg').classList.remove('on');follow=false;$('bf').classList.remove('on');map.setView([l[0],l[1]],17)};
 $('blv').onclick=()=>{if(!LV.code)LV.code='LUMI-'+Math.random().toString(36).slice(2,6).toUpperCase();$('lname').value=LV.name||'';$('lcode').value=LV.code;lvList();$('ldlg').classList.add('on')};
 $('lcan').onclick=()=>$('ldlg').classList.remove('on');
+$('lnear').onclick=()=>{$('ldlg').classList.remove('on');nearestTodo()};
 $('lon').onclick=()=>{const nm=$('lname').value.trim(),cd=$('lcode').value.trim().toUpperCase();
  if(!LV.on){if(!nm){$('lname').focus();$('lname').placeholder='Kirjuta oma nimi!';return}if(cd.replace(/[^A-Z0-9]/g,'').length<4){$('lcode').focus();return}
   if(cd!==LV.code)for(const k in others)delete others[k];LV.name=nm;LV.code=cd;LV.on=true;lvLast=0}else LV.on=false;
- save();lvNative();lvPub();lvDraw();lvFetch();lvList()};
+ save();lvNative();lvPub();lvDraw();lvFetch();lvSnap(true);lvList()};
+// tehtud lõikude sünk: sama raja tehtud märked liiguvad kõigi sama koodiga telefonide vahel
+const pkey=(p,id)=>p.sid||p.builtin||id;
+function doneSig(){const p=PL();if(!p)return'';const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);return JSON.stringify([pkey(p,st.cur),p.rs||0,d])}
+let lvSig=null,lvSnapT=0;
+function lvSnap(force){if(!LV.on||!LV.code)return;const sig=doneSig();if(!sig)return;if(!force&&sig===lvSig&&Date.now()-lvSnapT<5*60e3)return;lvSig=sig;lvSnapT=Date.now();const [pk,rs,d]=JSON.parse(sig);
+ fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d})}).catch(()=>{})}
+function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];let c=false;
+ if((m.rs||0)<(p.rs||0))return false;
+ if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};c=true;if(id===st.cur){st.trk=[];trkLine.setLatLngs([])}}
+ for(const q of p.plan){const v=m.d&&m.d[q.s];if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);c=true}}
+ return c&&id===st.cur?true:(c&&save(),false)}
+setInterval(()=>{if(!document.hidden)lvSnap()},3000);
+// lähim tegemata lõik
+function nearestTodo(){if(!me){ask('Asukoht puudub','Lülita GPS sisse (📍), siis saan leida lähima tegemata lõigu.',null);return}
+ const S=SG(),cl=Math.cos(me[0]*Math.PI/180);let best=null,bd=1e18;
+ for(const p of plan()){if(stat(p)==='done')continue;const g=S[p.s]&&S[p.s].g;if(!g||!g.length)continue;for(const q of g){const dx=(q[1]-me[1])*cl,dy=q[0]-me[0],dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=p}}}
+ if(!best){ask('Kõik tehtud','Sellel rajal pole kaardil ühtegi tegemata lõiku.',null);return}
+ sel=best;follow=false;$('bf').classList.remove('on');render();focus(best)}
 setInterval(lvFetch,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)lvFetch()});
 // ---------- start ----------
 planSelect();buildSamp();
