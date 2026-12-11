@@ -64,7 +64,12 @@ const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLa
 const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
 function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));if(!all.length&&PL()&&PL().sid==='harkujarve'){map.setView([59.405,24.62],14);return}if(all.length)map.fitBounds(L.latLngBounds(all),{padding:[10,10]});else if(me)map.setView(me,16)}
 function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
+let selOff=null;
 function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP(),inPlan=new Set(plan().map(q=>String(q.s)));
+ // mitte lükatavad lõigud/alad: hallid, katkendjoonega
+ for(const id in S){if(!S[id].g.length||inPlan.has(String(id))||S[id].hide)continue;const on=selOff===id,clk=()=>{if(drawing||cutP||mergeP)return;sel=null;selOff=id;render()};
+  if(S[id].a)L.polygon(S[id].g,{color:on?'#2563eb':'#8a94a6',weight:on?4:2,dashArray:'6 6',fillColor:'#8a94a6',fillOpacity:.15}).addTo(segLayer).on('click',clk);
+  else{L.polyline(S[id].g,{color:'#000',weight:14,opacity:0}).addTo(segLayer).on('click',clk);L.polyline(S[id].g,{color:on?'#2563eb':'#8a94a6',weight:on?7:5,opacity:.85,dashArray:'8 8',interactive:false}).addTo(segLayer)}}
  for(const id in S){if(!S[id].g.length||!inPlan.has(String(id)))continue;const on=cur&&String(cur.s)===id;
   if(S[id].a){L.polygon(S[id].g,{color:on?'#2563eb':COL[segStat(id)],weight:on?5:2,fillColor:COL[segStat(id)],fillOpacity:on?.45:.3}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});continue}
   if(on)L.polyline(S[id].g,{color:'#2563eb',weight:16,opacity:.35,interactive:false}).addTo(segLayer);
@@ -159,7 +164,15 @@ $('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts.map(p=>[p[0],
  $('sdlg').classList.remove('on');dpts=[];dgeo=[];buildSamp();save();render();updDraw();if(!drawing)drawLayer.clearLayers();$('dinfo').textContent=`Salvestatud: ${name}. Puuduta järgmise lõigu algust või vajuta „Lõpeta“.`};
 // ---------- kaart + nimekiri ----------
 const segsAll=SG;
-function card(){const p=sel||nextP(),el=$('now');const S=segsAll();
+function card(){if(sel)selOff=null;const el=$('now');const S=segsAll();
+ if(selOff){const sg=SG()[selOff];if(!sg||plan().some(q=>String(q.s)===String(selOff)))selOff=null;else{const id=selOff;
+  el.innerHTML=`<div class="ord">Mitte lükatav</div><h2>${esc(sg.n)}</h2><p>${sg.a?'Seda ala':'Seda lõiku'} ei pea lükkama ja seda ei loeta tehtuks. Kaardil on see hall.</p><div class="row"><button class="b p" id="offon">Tee lükatavaks</button><button class="b" id="offx">Sulge</button><button class="b" id="offdel" style="grid-column:1/-1">🗑 Kustuta kaardilt</button></div>`;
+  $('offx').onclick=()=>{selOff=null;render()};
+  $('offon').onclick=()=>{editSnap('lükatavaks');const p=PL(),st2=segStore(p);let s2=st2[id];const k=(s2&&s2.k0)||1,t=(s2&&s2.t0)||'';if(s2){delete s2.off;delete s2.k0;delete s2.t0}
+   const q={o:Math.max(0,...plan().map(x=>x.o))+1,s:isNaN(id)?id:(typeof plan()[0]?.s==='number'?+id:id),k,t};plan().push(q);selOff=null;sel=q;buildSamp();save();render();toast('Lisatud järjekorra lõppu')};
+  $('offdel').onclick=()=>ask('Kustuta kaardilt?',`„${sg.n}“ kustutatakse kaardilt täielikult.`,()=>{editSnap('kustutamine');const p=PL(),st2=segStore(p);
+   if(p.builtin&&BUILTIN[p.builtin].segs[id])st2[id]=Object.assign({},sg,{hide:1});else delete st2[id];selOff=null;buildSamp();save();render()});return}}
+ const p=sel||nextP();
  if(!p){el.innerHTML=plan().length?'<h2>Kõik tehtud</h2><p>Kõik lõigud on vajaliku arvu kordi läbitud.</p>':'<h2>Lõike pole</h2><p>Lisa lõike ⋯ menüüst.</p>';return}
  const sg=S[p.s];if(!sg){el.innerHTML='';return}
  if(sg.pend){const K=sg.pend.kind,i=plan().indexOf(p),c=cnt(p);
@@ -184,7 +197,7 @@ function mark(p,v){undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=Math.min(v,p.
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
  ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
  <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×</span>
- <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Eemalda">🗑</button></span></li>`}).join('');
+ <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Mitte lükatav">🚫</button></span></li>`}).join('');
  $('emptymsg').style.display=plan().length?'none':''}
 function obsList(){const O=obsArr();$('obl').innerHTML=O.length?O.map(o=>`<li class="${o.tmp?'tmp':''}" data-ob="${o.id}"><span class="ic">${TY[o.t]?TY[o.t][1]:'!'}</span><span class="nm">${esc(TY[o.t]?TY[o.t][0]:'Takistus')}${o.tmp?' (ajutine)':''}<small>${esc(o.n||'')}</small></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Takistusi pole veel märgitud.</span></li>'}
 function render(){document.body.classList.toggle('free',!PL());document.body.classList.toggle('empty',!!PL()&&!plan().length);
@@ -196,7 +209,7 @@ function render(){document.body.classList.toggle('free',!PL());document.body.cla
 function focus(p){const sg=p&&segsAll()[p.s];if(sg&&sg.g.length)map.fitBounds(L.latLngBounds(sg.g),{padding:[40,40],maxZoom:17})}
 $('list').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const i=+li.dataset.i,a=e.target.dataset.a,P=plan();
  if(a==='mv'){openMove(i);return}
- if(a==='rm'){const sg=segsAll()[P[i].s];ask('Eemalda lõik?',`„${sg?sg.n:'Lõik'}“ eemaldatakse sellelt rajalt.`,()=>{editSnap('eemaldamine');const[it]=P.splice(i,1);const p=PL();if(!p.builtin&&!P.some(q=>q.s===it.s))delete p.segs[it.s];if(p.extra&&!P.some(q=>q.s===it.s))delete p.extra[it.s];buildSamp();save();render()});return}
+ if(a==='rm'){const sg=segsAll()[P[i].s];ask('Märgi mitte lükatavaks?',`„${sg?sg.n:'Lõik'}“ jääb kaardile halliga, aga seda ei pea lükkama. Hiljem saad selle kaardil puudutades uuesti lükatavaks teha.`,()=>{editSnap('mitte lükatavaks');const[it]=P.splice(i,1);const p=PL();delete p.done[it.o];if(!P.some(q=>String(q.s)===String(it.s))){const st2=segStore(p);const base=st2[it.s]||(p.builtin&&BUILTIN[p.builtin].segs[it.s]);if(base)st2[it.s]=Object.assign({},base,{off:1,k0:it.k,t0:it.t||''})}buildSamp();save();render()});return}
  if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];else if(a==='dn'&&i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]];
  else if(a==='km'&&P[i].k>1)P[i].k--;else if(a==='kp'&&P[i].k<8)P[i].k++;
  else if(!a){sel=P[i];focus(sel);render();window.scrollTo({top:0,behavior:'smooth'});return}else return;save();render()});
@@ -540,7 +553,7 @@ function lvMerge(p,pid,R){if(!p.eh)track(p);const S=segStore(p),eu=R.eu||{};let 
  if(!ch)return false;
  const all=p.builtin?Object.assign({},BUILTIN[p.builtin].segs,p.extra||{}):(p.segs||{});
  p.plan=p.plan.filter(q=>all[q.s]);const used=new Set(p.plan.map(q=>String(q.s)));let mo=Math.max(0,...p.plan.map(q=>q.o));
- for(const k in S)if(!used.has(String(k))&&!(p.builtin&&BUILTIN[p.builtin].segs[k]))p.plan.push({o:++mo,s:k,k:1,t:''});
+ for(const k in S)if(!used.has(String(k))&&!(p.builtin&&BUILTIN[p.builtin].segs[k])&&!S[k].off&&!S[k].hide)p.plan.push({o:++mo,s:k,k:1,t:''});
  p.done={};for(const q of p.plan)if(bySeg[q.s])p.done[q.o]=Math.min(bySeg[q.s],q.k);
  if(pid===st.cur){if(sel&&!p.plan.includes(sel))sel=null;eSnap=null;showEund();buildSamp();render()}
  save();return true}
