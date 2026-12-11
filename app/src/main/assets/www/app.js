@@ -129,8 +129,8 @@ $('ncan').addEventListener('click',restoreNok);
 // ---------- lõikude joonistamine ----------
 let drawing=false,dpts=[],dgeo=[],follow2=true,dreq=0,dArea=false,dTarget=null;
 let dExt=null;
-function startDraw(area,target,ext){if(!PL())return;dArea=!!area;dTarget=target||null;dExt=ext||null;if(ext){sel=null;focus({s:ext})}if(target){const sg=SG()[target];sel=null;if(me)map.setView(me,17)}$('dfol').style.display=dArea?'none':'';$('dok').textContent=dArea?'Salvesta ala':'Salvesta lõik';drawing=true;dpts=[];dgeo=[];$('map').classList.add('drawing');updDraw();window.scrollTo({top:0,behavior:'smooth'})}
-function stopDraw(){dMk.clearLayers();dTarget=null;dExt=null;drawing=false;dpts=[];dgeo=[];drawLayer.clearLayers();$('map').classList.remove('drawing')}
+function startDraw(area,target,ext){setTimeout(drvBar);if(!PL())return;dArea=!!area;dTarget=target||null;dExt=ext||null;if(ext){sel=null;focus({s:ext})}if(target){const sg=SG()[target];sel=null;if(me)map.setView(me,17)}$('dfol').style.display=dArea?'none':'';$('dok').textContent=dArea?'Salvesta ala':'Salvesta lõik';drawing=true;dpts=[];dgeo=[];$('map').classList.add('drawing');updDraw();window.scrollTo({top:0,behavior:'smooth'})}
+function stopDraw(){setTimeout(drvBar);dMk.clearLayers();dTarget=null;dExt=null;drawing=false;dpts=[];dgeo=[];drawLayer.clearLayers();$('map').classList.remove('drawing')}
 const dMk=L.layerGroup().addTo(map);let dDrag=false;
 function drawMarkers(){dMk.clearLayers();dpts.forEach((p,i)=>{const fixed=dExt&&i===0;const mk=L.marker(p,{draggable:!fixed,icon:L.divIcon({className:'dpt',html:'<i></i>',iconSize:[34,34]}),zIndexOffset:1200}).addTo(dMk);
   mk.on('dragstart',()=>{dDrag=true});mk.on('drag',e=>{const ll=e.target.getLatLng();dpts[i]=[+ll.lat.toFixed(6),+ll.lng.toFixed(6),dpts[i][2]];dgeo=[];updDraw()});
@@ -195,7 +195,7 @@ function card(){if(sel)selOff=null;const el=$('now');const S=segsAll();
   $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);$('nx').onclick=()=>{const c0=sel||nextP();sel=null;advance(c0);save();render()};
   $('pfind')&&($('pfind').onclick=async()=>{$('pmsg').textContent='Otsin…';const r=await findPending(p);$('pmsg').textContent=r});
   $('pdraw').onclick=()=>startDraw(K==='ala',p.s);return}
- const i=plan().indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=sp?Math.round(sp.hit.size/sp.pts.length*100):0,drv=!!st.sess&&!modOpen;el.classList.toggle('drive',drv);
+ const i=plan().indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=sp?Math.round(sp.hit.size/sp.pts.length*100):0,drv=false;el.classList.toggle('drive',drv);
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
@@ -225,8 +225,18 @@ function list(){const ol=$('list');ol.classList.toggle('editing',editing);const 
  <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Mitte lükatav">🚫</button></span></li>`}).join('');
  $('emptymsg').style.display=plan().length?'none':''}
 function obsList(){const O=obsArr();$('obl').innerHTML=O.length?O.map(o=>`<li class="${o.tmp?'tmp':''}" data-ob="${o.id}"><span class="ic">${TY[o.t]?TY[o.t][1]:'!'}</span><span class="nm">${esc(TY[o.t]?TY[o.t][0]:'Takistus')}${o.tmp?' (ajutine)':''}<small>${esc(o.n||'')}</small></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Takistusi pole veel märgitud.</span></li>'}
+// sõidurežiim: töö ajal kaardi peal suur riba – tänava nimi, kaugus/suund ja suured nupud
+const dbar=document.createElement('div');dbar.className='dbar';dbar.style.display='none';$('map').appendChild(dbar);L.DomEvent.disableClickPropagation(dbar);L.DomEvent.disableScrollPropagation(dbar);
+function drvBar(){const on=!!st.sess&&!!PL()&&!drawing&&!cutP&&!mergeP;const was=document.body.classList.contains('driving');document.body.classList.toggle('driving',on);if(was!==on)setTimeout(()=>{try{map.invalidateSize()}catch(e){}},50);
+ if(!on){dbar.style.display='none';return}dbar.style.display='';const p=sel||nextP();
+ if(!p){dbar.innerHTML='<div class="dt"><b>✅ Kõik tehtud</b></div>';return}
+ const sg=segsAll()[p.s];if(!sg){dbar.innerHTML='';return}const c=cnt(p),sp=samp[p.s],cv=sp&&sp.pts.length?Math.round(sp.hit.size/sp.pts.length*100):0;
+ dbar.innerHTML=`<div class="dt"><b>${esc(sg.n)}</b><span>${c}/${p.k}×</span></div><div class="drv" id="drv">${sg.pend?'<span class="dk">📍 asukoht märkimata</span>':navTxt(p,sg)}</div>${sg.pend||c>=p.k?'':`<div class="cov"><i style="width:${cv}%"></i></div>`}
+ <div class="dbtn"><button id="dfin" class="g">Tehtud</button><button id="dplus">+1</button><button id="dnx">Järgmine</button><button id="dob">⚠</button>${eSnap&&eSnap.id===st.cur?'<button id="dun">↶</button>':''}</div>`;
+ $('dfin').onclick=()=>mark(p,p.k);$('dplus').onclick=()=>mark(p,cnt(p)+1);$('dnx').onclick=()=>{const c0=sel||nextP();sel=null;advance(c0);save();render()};
+ $('dob').onclick=()=>{if(me)openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:true});else{setAdd(true);toast('Puuduta kaardil takistuse kohta')}};$('dun')&&($('dun').onclick=()=>eund.onclick())}
 function render(){document.body.classList.toggle('free',!PL());document.body.classList.toggle('empty',!!PL()&&!plan().length);
- drawMap();drawObs();if(PL()){card();list()}obsList();work();hist();
+ drawMap();drawObs();if(PL()){card();list()}obsList();work();hist();drvBar();
  if(!PL()){$('prog').textContent='Vaba sõit';$('mt').style.width='0';return}
  const S=segsAll(),L_=p=>S[p.s]&&!S[p.s].a?S[p.s].l:0;
  const tot=plan().reduce((a,p)=>a+L_(p)*p.k,0),dn=plan().reduce((a,p)=>a+L_(p)*Math.min(cnt(p),p.k),0),nd=plan().filter(p=>stat(p)==='done').length;
@@ -403,7 +413,7 @@ eund.onclick=()=>{if(!eSnap)return;const p=st.plans[eSnap.id],d=JSON.parse(eSnap
 showEund();
 // kahe lõigu liitmine
 let mergeP=null;
-function startMerge(p){stopCut();mergeP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta kaardil teist lõiku, mis selle külge liita.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
+function startMerge(p){setTimeout(drvBar);stopCut();mergeP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta kaardil teist lõiku, mis selle külge liita.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
 function mergeAt(ll){const p=mergeP,S=segsAll(),[x,y]=m(ll.lat,ll.lng);let best=[1e9,null];
  for(const q of plan()){if(String(q.s)===String(p.s))continue;const sg=S[q.s];if(!sg||sg.a||!sg.g||sg.g.length<2)continue;const G=sg.g.map(z=>m(z[0],z[1]));
   for(let i=0;i<G.length-1;i++){const[a,b]=[G[i],G[i+1]],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((x-a[0])*dx+(y-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best[0])best=[d,q]}}
@@ -417,8 +427,8 @@ function mergeAt(ll){const p=mergeP,S=segsAll(),[x,y]=m(ll.lat,ll.lng);let best=
 function dropSeg(id){const p=PL();if(plan().some(q=>String(q.s)===String(id)))return;const B=p.builtin&&BUILTIN[p.builtin].segs[id];
  // sisseehitatud (Tabasalu) lõiku ei saa kustutada – peidame selle, et see ei jääks kaardile halliks
  if(B)(p.extra||(p.extra={}))[id]=Object.assign({},B,{hide:1});else if(p.extra&&p.extra[id])delete p.extra[id];else if(!p.builtin&&p.segs)delete p.segs[id]}
-function startCut(p){cutP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta lõigul kohta, kust see pooleks lõigata.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
-function stopCut(){cutP=null;mergeP=null;$('map').classList.remove('cutting')}
+function startCut(p){setTimeout(drvBar);cutP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta lõigul kohta, kust see pooleks lõigata.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
+function stopCut(){cutP=null;mergeP=null;setTimeout(drvBar);$('map').classList.remove('cutting')}
 $('ccan').onclick=()=>{stopCut();drawLayer.clearLayers()};
 $('kcan').onclick=()=>{if(eSnap&&eSnap.label==='lõikamine')eund.onclick();else{$('kdlg').classList.remove('on');drawLayer.clearLayers();stopCut();render()}};
 function cutAt(ll){const p=cutP,sg=segsAll()[p.s];if(!sg)return stopCut();const G=sg.g.map(q=>m(q[0],q[1])),[x,y]=m(ll.lat,ll.lng);
