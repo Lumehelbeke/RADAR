@@ -166,7 +166,7 @@ $('scan').onclick=()=>{$('sdlg').classList.remove('on');squeue=[];if(!drawing){d
 $('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts.map(p=>[p[0],p[1]])).slice();
  const isA=dArea&&drawing,id='c'+Date.now(),name=$('sname').value.trim()||(isA?'Parkla':`Lõik ${plan().length+1}`);
  const tgt=p.builtin?(p.extra||(p.extra={})):S;tgt[id]=isA?{n:name,l:areaOf(g),g,a:1}:{n:name,l:lenOf(g),g};
- const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push(isA?{o,s:id,k:spass,t:''}:{o,s:id,k:spass,t:'',dir:1});
+ const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push({o,s:id,k:spass,t:''});
  while(squeue.length){const g2=squeue.shift(),id2='c'+Date.now()+'_'+squeue.length;tgt[id2]={n:name,l:lenOf(g2),g:g2};p.plan.push({o:Math.max(0,...plan().map(q=>q.o))+1,s:id2,k:spass,t:''})}
  $('sdlg').classList.remove('on');dpts=[];dgeo=[];buildSamp();save();render();updDraw();if(!drawing)drawLayer.clearLayers();$('dinfo').textContent=`Salvestatud: ${name}. Puuduta järgmise lõigu algust või vajuta „Lõpeta“.`};
 // ---------- kaart + nimekiri ----------
@@ -194,10 +194,10 @@ function card(){if(sel)selOff=null;const el=$('now');const S=segsAll();
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
- <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'<button class="b" id="ren" style="grid-column:1/-1">✏ Muuda nime</button>':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg">🔗 Liida teisega</button><button class="b" id="ren">✏ Muuda nime</button><button class="b" id="dirb" style="grid-column:1/-1">'+(p.dir===1?'⇄ Algus teisest otsast':p.dir===-1?'✕ Eemalda alguse nool':'➤ Näita alguse noolt')+'</button>'}</div>`;
+ <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'<button class="b" id="ren" style="grid-column:1/-1">✏ Muuda nime</button>':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg">🔗 Liida teisega</button><button class="b" id="ren">✏ Muuda nime</button>'}</div>`;
  $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
  $('un').onclick=()=>{if(!undo)return;const u=undo;undo=null;if(u.v)PL().done[u.o]=u.v;else delete PL().done[u.o];save();render()};
- $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('dirb')&&($('dirb').onclick=()=>{if(p.dir===1)p.dir=-1;else if(p.dir===-1)delete p.dir;else p.dir=1;save();render();focus(p)});$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));$('ren')&&($('ren').onclick=()=>renameSeg(p));}
+ $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));$('ren')&&($('ren').onclick=()=>renameSeg(p));}
 function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',PL().done[p.o]||0,how,PL().name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}}
 function mark(p,v){undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>undo.v)logEv(p,'käsitsi');if(samp[p.s])samp[p.s].hit.clear();save();
  if(PL().done[p.o]>=p.k){sel=null}render()}
@@ -235,14 +235,22 @@ $('auto').checked=st.auto!==false;$('auto').onchange=e=>{st.auto=e.target.checke
 // ---------- takistused ----------
 let addMode=false,edit=null;
 function setAdd(v){addMode=v;$('map').classList.toggle('adding',v);$('bo').classList.toggle('warn',v)}
+// alguse nool: puudutatud kohale lähim tänav, nool selle lähemasse otsa (sama otsa uuesti valides nool kaob)
+function setArrow(la,lo){const S=SG(),[x,y]=m(la,lo);let best=[1e9,null];
+ for(const q of plan()){const sg=S[q.s];if(!sg||sg.a||!sg.g||sg.g.length<2)continue;const G=sg.g.map(z=>m(z[0],z[1]));
+  for(let i=0;i<G.length-1;i++){const[a,b]=[G[i],G[i+1]],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((x-a[0])*dx+(y-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best[0])best=[d,q]}}
+ if(!best[1]||best[0]>40){ask('Tänavat ei leitud','Puuduta tänava peal, selle otsa lähedal, kust tuleb alustada.',null);return}
+ const q=best[1],g=S[q.s].g,d=z=>{const[a,b]=m(z[0],z[1]);return Math.hypot(a-x,b-y)},dir=d(g[0])<=d(g[g.length-1])?1:-1;
+ if(q.dir===dir){delete q.dir;toast('Nool eemaldatud: '+S[q.s].n)}else{q.dir=dir;toast('➤ Nool lisatud: '+S[q.s].n)}save();render()}
 function openOb(o){edit=o;$('ot').textContent=o.id?'Muuda takistust':'Uus takistus';
- $('och').innerHTML=Object.entries(TY).map(([k,v])=>`<button data-t="${k}" class="${o.t===k?'on':''}">${v[0]}</button>`).join('');
+ $('och').innerHTML=Object.entries(TY).map(([k,v])=>`<button data-t="${k}" class="${o.t===k?'on':''}">${v[0]}</button>`).join('')+(o.id?'':'<button data-t="nool" style="border-color:#2563eb;color:#2563eb">➤ Alguse nool</button>');
  $('onote').value=o.n||'';$('otmp').checked=!!o.tmp;$('odel').style.display=o.id?'':'none';$('odlg').classList.add('on')}
 $('bo').onclick=()=>setAdd(!addMode);$('oa2').onclick=()=>{setAdd(true);window.scrollTo({top:0,behavior:'smooth'})};
 $('oa3').onclick=()=>{if(!me){ask('Asukoht puudub','Lülita enne GPS sisse (📍 nupp kaardil).',null);return}openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:false})};
 $('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;for(const x of $('och').children)x.classList.toggle('on',x===b)});
 $('ocan').onclick=()=>$('odlg').classList.remove('on');
-$('osave').onclick=()=>{const O=obsArr();edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O[i]=edit}else{edit.id='o'+Date.now();O.push(edit)}if(st.sess){const L2=st.sess.obs||(st.sess.obs=[]),k=L2.findIndex(o=>o.id===edit.id),c=Object.assign({},edit);if(k>=0)L2[k]=c;else L2.push(c)}save();$('odlg').classList.remove('on');render()};
+$('osave').onclick=()=>{if(edit.t==='nool'){$('odlg').classList.remove('on');setArrow(edit.la,edit.lo);return}
+const O=obsArr();edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O[i]=edit}else{edit.id='o'+Date.now();O.push(edit)}if(st.sess){const L2=st.sess.obs||(st.sess.obs=[]),k=L2.findIndex(o=>o.id===edit.id),c=Object.assign({},edit);if(k>=0)L2[k]=c;else L2.push(c)}save();$('odlg').classList.remove('on');render()};
 $('odel').onclick=()=>{const O=obsArr();const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O.splice(i,1);save();$('odlg').classList.remove('on');render()};
 $('obl').addEventListener('click',e=>{const li=e.target.closest('[data-ob]');if(!li)return;const o=obsArr().find(o=>o.id===li.dataset.ob);if(o){map.setView([o.la,o.lo],18);window.scrollTo({top:0,behavior:'smooth'})}});
 // ---------- GPS ----------
