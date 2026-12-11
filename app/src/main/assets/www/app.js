@@ -370,7 +370,9 @@ function mergeAt(ll){const p=mergeP,S=segsAll(),[x,y]=m(ll.lat,ll.lng);let best=
  const pl=PL(),old=S[p.s],nw=Object.assign({},old,{g,l:lenOf(g)});segStore(pl)[p.s]=nw;
  p.k=Math.max(p.k,q.k);if(q.t&&!p.t)p.t=q.t;plan().splice(plan().indexOf(q),1);delete pl.done[q.o];dropSeg(q.s);
  stopCut();sel=p;buildSamp();save();render();focus(p)}
-function dropSeg(id){const p=PL();if(plan().some(q=>String(q.s)===String(id)))return;if(p.extra&&p.extra[id])delete p.extra[id];else if(!p.builtin&&p.segs)delete p.segs[id]}
+function dropSeg(id){const p=PL();if(plan().some(q=>String(q.s)===String(id)))return;const B=p.builtin&&BUILTIN[p.builtin].segs[id];
+ // sisseehitatud (Tabasalu) lõiku ei saa kustutada – peidame selle, et see ei jääks kaardile halliks
+ if(B)(p.extra||(p.extra={}))[id]=Object.assign({},B,{hide:1});else if(p.extra&&p.extra[id])delete p.extra[id];else if(!p.builtin&&p.segs)delete p.segs[id]}
 function startCut(p){cutP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta lõigul kohta, kust see pooleks lõigata.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
 function stopCut(){cutP=null;mergeP=null;$('map').classList.remove('cutting')}
 $('ccan').onclick=()=>{stopCut();drawLayer.clearLayers()};
