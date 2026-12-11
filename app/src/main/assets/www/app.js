@@ -74,11 +74,13 @@ function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return
   if(S[id].a){L.polygon(S[id].g,{color:on?'#2563eb':COL[segStat(id)],weight:on?5:2,fillColor:COL[segStat(id)],fillOpacity:on?.45:.3}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});continue}
   if(on)L.polyline(S[id].g,{color:'#2563eb',weight:16,opacity:.35,interactive:false}).addTo(segLayer);
   L.polyline(S[id].g,{color:COL[segStat(id)],weight:on?8:6,opacity:.95}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});}
- // alguse nool: näitab, kust otsast tänavat alustada
- const z0=map.getZoom();plan().forEach(p=>{if(!p.dir||(z0<14&&p!==cur))return;const s=S[p.s];if(!s||s.a||!s.g||s.g.length<2)return;const g=p.dir===1?s.g:s.g.slice().reverse(),a=g[0];
-  let b=g[1];for(const q of g.slice(1)){b=q;if(Math.hypot((q[0]-a[0])*111320,(q[1]-a[1])*111320*Math.cos(a[0]*Math.PI/180))>12)break}
-  const deg=Math.atan2(-(b[0]-a[0]),(b[1]-a[1])*Math.cos(a[0]*Math.PI/180))*180/Math.PI;
-  L.marker(a,{icon:L.divIcon({className:'dira',html:`<div style="transform:rotate(${deg.toFixed(0)}deg)">➤</div>`,iconSize:[34,34]}),interactive:false,zIndexOffset:800}).addTo(numLayer)});
+ // suunanool: suur nool tänava alguses ja keskel, nähtav kogu aeg
+ const ARW='<svg viewBox="0 0 44 44" width="44" height="44"><path d="M4 17h22V7l15 15-15 15V27H4z" fill="#2563eb" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
+ const cosA=Math.cos(59.4*Math.PI/180),ang=(a,b)=>Math.atan2(-(b[0]-a[0]),(b[1]-a[1])*cosA)*180/Math.PI,dm=(a,b)=>Math.hypot((b[0]-a[0])*111320,(b[1]-a[1])*111320*cosA);
+ const putA=(pt,deg)=>L.marker(pt,{icon:L.divIcon({className:'dira',html:`<div style="transform:rotate(${deg.toFixed(0)}deg)">${ARW}</div>`,iconSize:[44,44]}),interactive:false,zIndexOffset:800}).addTo(numLayer);
+ plan().forEach(p=>{if(!p.dir)return;const s=S[p.s];if(!s||s.a||!s.g||s.g.length<2)return;const g=p.dir===1?s.g:s.g.slice().reverse(),a=g[0];
+  let b=g[1];for(const q of g.slice(1)){b=q;if(dm(a,q)>12)break}putA(a,ang(a,b));
+  let tot=0;for(let i=1;i<g.length;i++)tot+=dm(g[i-1],g[i]);if(tot<120)return;let acc=0;for(let i=1;i<g.length;i++){const d=dm(g[i-1],g[i]);if(acc+d>=tot/2){const t=(tot/2-acc)/d,pt=[g[i-1][0]+(g[i][0]-g[i-1][0])*t,g[i-1][1]+(g[i][1]-g[i-1][1])*t];putA(pt,ang(g[i-1],g[i]));break}acc+=d}});
  const z=map.getZoom();plan().forEach((p,i)=>{if(z<16&&p!==cur)return;const s=S[p.s];if(!s||!s.g.length)return;const g=s.g,c=s.a?cenOf(g):g[Math.floor(g.length/2)];
   L.marker(c,{icon:L.divIcon({className:'num',html:String(i+1)}),interactive:false}).addTo(numLayer)})}
 map.on('zoomend',drawMap);
