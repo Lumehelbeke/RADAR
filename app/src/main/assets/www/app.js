@@ -217,8 +217,15 @@ function navTxt(p,sg){if(!me)return'<span class="dk">GPS otsib…</span>';if(!sg
  const d=dist(t),[ax,ay]=m(me[0],me[1]),[bx,by]=m(t[0],t[1]);let brg=Math.atan2(bx-ax,by-ay)*180/Math.PI;const rel=heading===null?brg:brg-heading;
  return`<span class="dk"><span class="da" style="transform:rotate(${rel.toFixed(0)}deg)">⬆</span>${d<1000?Math.round(d/10)*10+' m':(d/1000).toFixed(1)+' km'}</span><small>${heading===null?'suund põhja suhtes':'sõidusuuna suhtes'}</small>`}
 function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',PL().done[p.o]||0,how,PL().name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}}
+// ergutuslaused: ainult Andruse telefonis, Harkujärve rajal, kui lõik saab täiesti tehtud
+const CHEER_ID='a6986a3c83c190571';
+const CHEERS=['Kes magab on unimüts','Tubli Andrus, jätka samas vaimus.','Ära maga Andrus!','Ära kihuta. Aeg on raha','Magamise eest ei maksta.','Vau sa olid nii tubli. See oli küll rekord kiirus.','Proovi veel Andrus.','Väga tubli. Võta küpsist.','Tubli Andrus, Chuck Norris oleks su üle uhke.','Andrus suru, lumi vastu muru.','Ka aeglane liikumine on liikumine.','Tasa lükkad kaugele lükkad.','Ära unusta vahepeal ka iseendale pai teha.','Väsimus on ajutine, uhkus püsib kaua.','Kui tundub, et enam ei jõua, jõuad veel natuke.','Iga meister oli kunagi algaja.','Puhkus on samuti osa tööst, mitte laiskus.','Harjutamine teeb meistriks – proovi veel korra!','Kohv on joodud, nüüd on aeg imesid teha.','Tee see ära, siis saad rahus diivanile visata.','Ka teod jõuavad kohale, kui nad ainult suunda ei muuda.'];
+let cheerT=null;
+function cheer(p){try{if(LV.id!==CHEER_ID)return;const pl=PL();if(!pl||pkey(pl,st.cur)!=='harkujarve')return;const sg=segsAll()[p.s],key=(sg&&sg.n)||String(p.s);let h=7;for(const ch of key)h=(h*31+ch.charCodeAt(0))>>>0;
+ let o=$('cheer');if(!o){o=document.createElement('div');o.id='cheer';o.className='cheer';document.body.appendChild(o)}
+ o.innerHTML=`<div><button aria-label="Sulge">✕</button><p>${esc(CHEERS[h%CHEERS.length])}</p></div>`;o.classList.add('on');o.querySelector('button').onclick=()=>o.classList.remove('on');clearTimeout(cheerT);cheerT=setTimeout(()=>o.classList.remove('on'),10000)}catch(e){}}
 function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
- if(PL().done[p.o]>=p.k){const cur=nextP();sel=null;if(!cur||cur===p||PL().cur===p.o)advance(p);const nx=nextP();if(nx&&st.sess)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}save();render()}
+ if(PL().done[p.o]>=p.k){if(was<p.k)cheer(p);const cur=nextP();sel=null;if(!cur||cur===p||PL().cur===p.o)advance(p);const nx=nextP();if(nx&&st.sess)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}save();render()}
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
  ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
  <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×</span>
@@ -323,7 +330,7 @@ function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date
   if(ch1){saveHits(id);save()}}
  // kui sõidad juba teisel tegemata lõigul, saab see praeguseks
  if(!credited&&onIt&&PL().cur!==onIt.o&&nextP()!==onIt&&!sel){PL().cur=onIt.o;save();render()}
- if(credited){if(stat(credited)==='done'){if(sel===credited)sel=null;if(PL().cur===credited.o||nextP()===credited)advance(credited);const nx=nextP();if(nx)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}else PL().cur=credited.o;save();render();const sg=segsAll()[credited.s];$('gps').textContent=`+1 läbimine: ${sg?sg.n:''}`}
+ if(credited){if(stat(credited)==='done'){cheer(credited);if(sel===credited)sel=null;if(PL().cur===credited.o||nextP()===credited)advance(credited);const nx=nextP();if(nx)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}else PL().cur=credited.o;save();render();const sg=segsAll()[credited.s];$('gps').textContent=`+1 läbimine: ${sg?sg.n:''}`}
  else if(changed){const n2=Date.now();if(!lastT||n2-lastT>3000){lastT=n2;card()}}}
 // ---------- töö ja tööpäevik ----------
 const dur=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60;return`${h}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
