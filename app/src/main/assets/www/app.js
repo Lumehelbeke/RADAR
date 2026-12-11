@@ -74,6 +74,11 @@ function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return
   if(S[id].a){L.polygon(S[id].g,{color:on?'#2563eb':COL[segStat(id)],weight:on?5:2,fillColor:COL[segStat(id)],fillOpacity:on?.45:.3}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});continue}
   if(on)L.polyline(S[id].g,{color:'#2563eb',weight:16,opacity:.35,interactive:false}).addTo(segLayer);
   L.polyline(S[id].g,{color:COL[segStat(id)],weight:on?8:6,opacity:.95}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});}
+ // alguse nool: näitab, kust otsast tänavat alustada
+ const z0=map.getZoom();plan().forEach(p=>{if(!p.dir||(z0<14&&p!==cur))return;const s=S[p.s];if(!s||s.a||!s.g||s.g.length<2)return;const g=p.dir===1?s.g:s.g.slice().reverse(),a=g[0];
+  let b=g[1];for(const q of g.slice(1)){b=q;if(Math.hypot((q[0]-a[0])*111320,(q[1]-a[1])*111320*Math.cos(a[0]*Math.PI/180))>12)break}
+  const deg=Math.atan2(-(b[0]-a[0]),(b[1]-a[1])*Math.cos(a[0]*Math.PI/180))*180/Math.PI;
+  L.marker(a,{icon:L.divIcon({className:'dira',html:`<div style="transform:rotate(${deg.toFixed(0)}deg)">➤</div>`,iconSize:[34,34]}),interactive:false,zIndexOffset:800}).addTo(numLayer)});
  const z=map.getZoom();plan().forEach((p,i)=>{if(z<16&&p!==cur)return;const s=S[p.s];if(!s||!s.g.length)return;const g=s.g,c=s.a?cenOf(g):g[Math.floor(g.length/2)];
   L.marker(c,{icon:L.divIcon({className:'num',html:String(i+1)}),interactive:false}).addTo(numLayer)})}
 map.on('zoomend',drawMap);
@@ -161,7 +166,7 @@ $('scan').onclick=()=>{$('sdlg').classList.remove('on');squeue=[];if(!drawing){d
 $('sok').onclick=()=>{const p=PL(),S=SG(),g=(dgeo.length?dgeo:dpts.map(p=>[p[0],p[1]])).slice();
  const isA=dArea&&drawing,id='c'+Date.now(),name=$('sname').value.trim()||(isA?'Parkla':`Lõik ${plan().length+1}`);
  const tgt=p.builtin?(p.extra||(p.extra={})):S;tgt[id]=isA?{n:name,l:areaOf(g),g,a:1}:{n:name,l:lenOf(g),g};
- const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push({o,s:id,k:spass,t:''});
+ const o=Math.max(0,...plan().map(q=>q.o))+1;p.plan.push(isA?{o,s:id,k:spass,t:''}:{o,s:id,k:spass,t:'',dir:1});
  while(squeue.length){const g2=squeue.shift(),id2='c'+Date.now()+'_'+squeue.length;tgt[id2]={n:name,l:lenOf(g2),g:g2};p.plan.push({o:Math.max(0,...plan().map(q=>q.o))+1,s:id2,k:spass,t:''})}
  $('sdlg').classList.remove('on');dpts=[];dgeo=[];buildSamp();save();render();updDraw();if(!drawing)drawLayer.clearLayers();$('dinfo').textContent=`Salvestatud: ${name}. Puuduta järgmise lõigu algust või vajuta „Lõpeta“.`};
 // ---------- kaart + nimekiri ----------
@@ -189,10 +194,10 @@ function card(){if(sel)selOff=null;const el=$('now');const S=segsAll();
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
- <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'<button class="b" id="ren" style="grid-column:1/-1">✏ Muuda nime</button>':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg">🔗 Liida teisega</button><button class="b" id="ren">✏ Muuda nime</button>'}</div>`;
+ <div class="row"><button class="b p" id="plus">+1 läbimine</button><button class="b g" id="fin">Tehtud</button><button class="b" id="un" ${undo?'':'disabled'}>Võta tagasi</button>${sel?'<button class="b" id="nx">Järgmine</button>':'<button class="b" id="zm">Näita kaardil</button>'}${sg.a?'<button class="b" id="ren" style="grid-column:1/-1">✏ Muuda nime</button>':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg">🔗 Liida teisega</button><button class="b" id="ren">✏ Muuda nime</button><button class="b" id="dirb" style="grid-column:1/-1">'+(p.dir===1?'⇄ Algus teisest otsast':p.dir===-1?'✕ Eemalda alguse nool':'➤ Näita alguse noolt')+'</button>'}</div>`;
  $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
  $('un').onclick=()=>{if(!undo)return;const u=undo;undo=null;if(u.v)PL().done[u.o]=u.v;else delete PL().done[u.o];save();render()};
- $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));$('ren')&&($('ren').onclick=()=>renameSeg(p));}
+ $('nx')&&($('nx').onclick=()=>{sel=null;focus(nextP());render()});$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('dirb')&&($('dirb').onclick=()=>{if(p.dir===1)p.dir=-1;else if(p.dir===-1)delete p.dir;else p.dir=1;save();render();focus(p)});$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));$('ren')&&($('ren').onclick=()=>renameSeg(p));}
 function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',PL().done[p.o]||0,how,PL().name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}}
 function mark(p,v){undo={o:p.o,v:PL().done[p.o]||0};PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>undo.v)logEv(p,'käsitsi');if(samp[p.s])samp[p.s].hit.clear();save();
  if(PL().done[p.o]>=p.k){sel=null}render()}
@@ -387,7 +392,7 @@ function cutAt(ll){const p=cutP,sg=segsAll()[p.s];if(!sg)return stopCut();const 
  if(lenOf(g1)<5||lenOf(g2)<5){$('cinfo').textContent='Liiga lõigu otsas. Puuduta natuke kaugemal.';return}
  editSnap('lõikamine');const pl=PL(),st2=segStore(pl),id1='c'+Date.now()+'a',id2='c'+Date.now()+'b';
  st2[id1]={n:sg.n+' (1)',l:lenOf(g1),g:g1};st2[id2]={n:sg.n+' (2)',l:lenOf(g2),g:g2};
- const mo=Math.max(0,...plan().map(q=>q.o)),ix=plan().indexOf(p),q1={o:mo+1,s:id1,k:p.k,t:p.t},q2={o:mo+2,s:id2,k:p.k,t:''};
+ const mo=Math.max(0,...plan().map(q=>q.o)),ix=plan().indexOf(p),q1={o:mo+1,s:id1,k:p.k,t:p.t},q2={o:mo+2,s:id2,k:p.k,t:''};if(p.dir===1)q1.dir=1;if(p.dir===-1)q2.dir=-1;
  plan().splice(ix,1,q1,q2);delete pl.done[p.o];dropSeg(p.s);stopCut();sel=null;cutNew=[q1,q2];buildSamp();save();render();
  drawLayer.clearLayers();L.polyline(g1,{color:'#2563eb',weight:10,opacity:.9}).addTo(drawLayer);L.polyline(g2,{color:'#f08c00',weight:10,opacity:.9}).addTo(drawLayer);
  $('kdlg').classList.add('on')}
@@ -527,7 +532,7 @@ function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)==
 setInterval(()=>{if(!document.hidden)lvSnap()},3000);
 // raja muudatuste sünk (lõigud, alad, nimed, järjekord, takistused): uuem muudatus võidab, kustutamised liiguvad ka
 const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))|0;return h};
-function ents(p){const E={},S=segStore(p);for(const k in S)E['s:'+k]=S[k];for(const o of (p.obs||[]))E['o:'+o.id]=o;E.meta={name:p.name,plan:p.plan.map(q=>({o:q.o,s:q.s,k:q.k,t:q.t||''}))};return E}
+function ents(p){const E={},S=segStore(p);for(const k in S)E['s:'+k]=S[k];for(const o of (p.obs||[]))E['o:'+o.id]=o;E.meta={name:p.name,plan:p.plan.map(q=>q.dir?{o:q.o,s:q.s,k:q.k,t:q.t||'',dir:q.dir}:{o:q.o,s:q.s,k:q.k,t:q.t||''})};return E}
 function track(p){const E=ents(p),first=!p.eh;let ch=false;if(first){p.eh={};p.eu={};p.gone={}}
  for(const k in E){const h=hsh(JSON.stringify(E[k]));if(p.eh[k]!==h){p.eh[k]=h;p.eu[k]=first?0:Date.now();delete p.gone[k];if(!first)ch=true}}
  for(const k in p.eh)if(!(k in E)){delete p.eh[k];delete p.eu[k];p.gone[k]=Date.now();ch=true}
