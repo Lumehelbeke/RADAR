@@ -64,8 +64,8 @@ const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLa
 const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
 function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));if(!all.length&&PL()&&PL().sid==='harkujarve'){map.setView([59.405,24.62],14);return}if(all.length)map.fitBounds(L.latLngBounds(all),{padding:[10,10]});else if(me)map.setView(me,16)}
 function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
-function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP();
- for(const id in S){if(!S[id].g.length)continue;const on=cur&&String(cur.s)===id;
+function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP(),inPlan=new Set(plan().map(q=>String(q.s)));
+ for(const id in S){if(!S[id].g.length||!inPlan.has(String(id)))continue;const on=cur&&String(cur.s)===id;
   if(S[id].a){L.polygon(S[id].g,{color:on?'#2563eb':COL[segStat(id)],weight:on?5:2,fillColor:COL[segStat(id)],fillOpacity:on?.45:.3}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});continue}
   if(on)L.polyline(S[id].g,{color:'#2563eb',weight:16,opacity:.35,interactive:false}).addTo(segLayer);
   L.polyline(S[id].g,{color:COL[segStat(id)],weight:on?8:6,opacity:.95}).addTo(segLayer).on('click',()=>{if(drawing||cutP||mergeP)return;const ps=plan().filter(p=>String(p.s)===id);sel=ps.find(p=>stat(p)!=='done')||ps[0]||null;render()});}
@@ -196,7 +196,7 @@ function render(){document.body.classList.toggle('free',!PL());document.body.cla
 function focus(p){const sg=p&&segsAll()[p.s];if(sg&&sg.g.length)map.fitBounds(L.latLngBounds(sg.g),{padding:[40,40],maxZoom:17})}
 $('list').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const i=+li.dataset.i,a=e.target.dataset.a,P=plan();
  if(a==='mv'){openMove(i);return}
- if(a==='rm'){const sg=segsAll()[P[i].s];ask('Eemalda lõik?',`„${sg?sg.n:'Lõik'}“ eemaldatakse sellelt rajalt.`,()=>{const[it]=P.splice(i,1);const p=PL();if(!p.builtin&&!P.some(q=>q.s===it.s))delete p.segs[it.s];if(p.extra&&!P.some(q=>q.s===it.s))delete p.extra[it.s];buildSamp();save();render()});return}
+ if(a==='rm'){const sg=segsAll()[P[i].s];ask('Eemalda lõik?',`„${sg?sg.n:'Lõik'}“ eemaldatakse sellelt rajalt.`,()=>{editSnap('eemaldamine');const[it]=P.splice(i,1);const p=PL();if(!p.builtin&&!P.some(q=>q.s===it.s))delete p.segs[it.s];if(p.extra&&!P.some(q=>q.s===it.s))delete p.extra[it.s];buildSamp();save();render()});return}
  if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];else if(a==='dn'&&i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]];
  else if(a==='km'&&P[i].k>1)P[i].k--;else if(a==='kp'&&P[i].k<8)P[i].k++;
  else if(!a){sel=P[i];focus(sel);render();window.scrollTo({top:0,behavior:'smooth'});return}else return;save();render()});
@@ -361,6 +361,7 @@ function dropSeg(id){const p=PL();if(plan().some(q=>String(q.s)===String(id)))re
 function startCut(p){cutP=p;$('map').classList.add('cutting');$('cinfo').textContent='Puuduta lõigul kohta, kust see pooleks lõigata.';focus(p);window.scrollTo({top:0,behavior:'smooth'})}
 function stopCut(){cutP=null;mergeP=null;$('map').classList.remove('cutting')}
 $('ccan').onclick=()=>{stopCut();drawLayer.clearLayers()};
+$('kcan').onclick=()=>{if(eSnap&&eSnap.label==='lõikamine')eund.onclick();else{$('kdlg').classList.remove('on');drawLayer.clearLayers();stopCut();render()}};
 function cutAt(ll){const p=cutP,sg=segsAll()[p.s];if(!sg)return stopCut();const G=sg.g.map(q=>m(q[0],q[1])),[x,y]=m(ll.lat,ll.lng);
  let best=[1e9,0,0];for(let i=0;i<G.length-1;i++){const[a,b]=[G[i],G[i+1]],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((x-a[0])*dx+(y-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<best[0])best=[d,i,t]}
  if(best[0]>40){$('cinfo').textContent='See koht on lõigust liiga kaugel. Puuduta otse lõigu peal.';return}
