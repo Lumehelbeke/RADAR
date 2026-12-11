@@ -137,11 +137,13 @@ async function route(){const my=++dreq;if(dArea||dpts.length<2){dgeo=[];updDraw(
  // iga lõik punktide vahel kas järgib teed või on sirge – vastavalt sellele, kas "Järgi teid" oli punkti lisamisel sees
  const fol=k=>dpts[k][2]!==0;
  if(!dpts.some((p,k)=>k>0&&fol(k))){dgeo=dpts.map(p=>[p[0],p[1]]);updDraw();return}
- $('dinfo').textContent='Otsin teed…';let out=[],fail=false;
+ $('dinfo').textContent='Otsin teed…';let out=[],fail=false,offRoad=false;
  for(let i=1;i<dpts.length;){let j=i;const f=fol(i);while(j+1<dpts.length&&fol(j+1)===f)j++;const pts=dpts.slice(i-1,j+1);let g=pts.map(p=>[p[0],p[1]]);
-  if(f){try{const c=pts.map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)}`).join(';');const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson`).then(r=>r.json());if(r.code!=='Ok')throw 0;g=r.routes[0].geometry.coordinates.map(q=>[+q[1].toFixed(6),+q[0].toFixed(6)])}catch(e){fail=true}}
+  if(f){try{const c=pts.map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)}`).join(';');const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson`).then(r=>r.json());if(r.code!=='Ok')throw 0;
+   // kui puudutatud koht on kaardil olevast teest kaugel (tee puudub kaardil), tõmmatakse joon otse
+   if((r.waypoints||[]).some(w=>w.distance>25))offRoad=true;else g=r.routes[0].geometry.coordinates.map(q=>[+q[1].toFixed(6),+q[0].toFixed(6)])}catch(e){fail=true}}
   if(my!==dreq)return;for(const q of g){const l=out[out.length-1];if(!l||l[0]!==q[0]||l[1]!==q[1])out.push(q)}i=j+1}
- dgeo=out;updDraw();if(fail)$('dinfo').textContent='Teed ei leitud (internet?), kasutan sirget joont.'}
+ dgeo=out;updDraw();if(fail)$('dinfo').textContent='Teed ei leitud (internet?), kasutan sirget joont.';else if(offRoad)$('dinfo').textContent='Seal pole kaardil teed – joon tõmmatakse otse punktide vahel.'}
 map.on('click',e=>{if(dDrag)return;if(mergeP){mergeAt(e.latlng);return}if(cutP){cutAt(e.latlng);return}if(addMode){setAdd(false);openOb({la:e.latlng.lat,lo:e.latlng.lng,t:'muu',n:'',tmp:false});return}
  if(!drawing)return;if(dExt&&!dpts.length){const eg=SG()[dExt].g,a=eg[0],b=eg[eg.length-1],c=[e.latlng.lat,e.latlng.lng],d2=q=>(q[0]-c[0])**2+((q[1]-c[1])*.5)**2;dpts.push((d2(a)<d2(b)?a:b).slice())}dpts.push([+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6),follow2?1:0]);updDraw();route()});
 $('dund').onclick=()=>{dpts.pop();if(dExt&&dpts.length===1)dpts.pop();route();updDraw()};
