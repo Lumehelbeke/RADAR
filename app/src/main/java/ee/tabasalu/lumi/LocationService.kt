@@ -27,6 +27,7 @@ class LocationService : Service(), LocationListener {
     private var lm: LocationManager? = null
     private var wl: PowerManager.WakeLock? = null
     private var lastPub = 0L
+    private var lastLoc: Location? = null
     private val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -71,11 +72,15 @@ class LocationService : Service(), LocationListener {
     /** Asukoha jagamine teistele traktoritele (ntfy.sh kaudu), iga 15 s. */
     private fun publishLive(loc: Location) {
         val now = System.currentTimeMillis()
-        if (now - lastPub < 15000L) return
+        // tasuta teenuse päevapiiri tõttu: kõige rohkem iga 2 minuti tagant ja ainult siis, kui oled liikunud vähemalt 40 m
+        if (now - lastPub < 120000L) return
+        val lp = lastLoc
+        if (lp != null && lp.distanceTo(loc) < 40f && now - lastPub < 900000L) return
         val p = getSharedPreferences("live", Context.MODE_PRIVATE)
         val topic = p.getString("topic", "") ?: ""
         if (topic.isEmpty()) return
         lastPub = now
+        lastLoc = Location(loc)
         val body = org.json.JSONObject()
             .put("id", p.getString("id", ""))
             .put("n", p.getString("name", ""))
