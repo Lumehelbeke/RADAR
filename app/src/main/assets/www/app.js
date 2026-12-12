@@ -49,9 +49,12 @@ const HIT_KEEP=4*3600e3;const hitKey=id=>st.cur+'|'+id;
 function buildSamp(){buildSamp0();if(!st.hits)st.hits={};const now=Date.now();
  for(const id in samp){const h=st.hits[hitKey(id)],sp=samp[id];if(h&&h.n===sp.pts.length&&now-h.t<HIT_KEEP){sp.hit=new Set(h.k);sp.t=h.t}}}
 function saveHits(id){const sp=samp[id];if(!st.hits)st.hits={};if(sp&&sp.hit.size)st.hits[hitKey(id)]={n:sp.pts.length,t:sp.t,k:[...sp.hit]};else delete st.hits[hitKey(id)]}
-function buildSamp0(){samp={};const S=SG();for(const id in S){if(!S[id].g.length)continue;const g=S[id].g.map(p=>m(p[0],p[1])),out=[];
+function buildSamp0(){samp=sampOf(SG());oSamp={}}
+let oSamp={};
+function sampOf(S){const samp={};for(const id in S){if(!S[id].g.length)continue;const g=S[id].g.map(p=>m(p[0],p[1])),out=[];
  if(S[id].a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of g){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
-  const sp=Math.max(4,Math.sqrt(areaOf(S[id].g)/1500));for(let x=x0+sp/2;x<x1;x+=sp)for(let y=y0+sp/2;y<y1;y+=sp)if(inPoly(g,x,y))out.push([x,y]);if(!out.length)out.push(m(...cenOf(S[id].g)));samp[id]={pts:out,hit:new Set(),area:1};continue}for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}if(g.length)out.push(g[g.length-1]);samp[id]={pts:out,hit:new Set()}}}
+  const sp=Math.max(4,Math.sqrt(areaOf(S[id].g)/1500));for(let x=x0+sp/2;x<x1;x+=sp)for(let y=y0+sp/2;y<y1;y+=sp)if(inPoly(g,x,y))out.push([x,y]);if(!out.length)out.push(m(...cenOf(S[id].g)));samp[id]={pts:out,hit:new Set(),area:1};continue}for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}if(g.length)out.push(g[g.length-1]);samp[id]={pts:out,hit:new Set()}}return samp}
+const sgOf=p=>p.builtin?Object.assign({},BUILTIN[p.builtin].segs,p.extra||{}):(p.segs||{});
 function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(p=>m(p[0],p[1]));const keep=new Array(pts.length).fill(false);keep[0]=keep[pts.length-1]=true;const stack=[[0,pts.length-1]];
  while(stack.length){const[a,b]=stack.pop();let mx=0,mi=-1;const[ax,ay]=P[a],[bx,by]=P[b],L=Math.hypot(bx-ax,by-ay)||1;
   for(let i=a+1;i<b;i++){const d=Math.abs((bx-ax)*(ay-P[i][1])-(ax-P[i][0])*(by-ay))/L;if(d>mx){mx=d;mi=i}}
@@ -60,12 +63,12 @@ function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(p=>m(p[0],
 // ---------- kaart ----------
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([59.428,24.535],15);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-const COL={todo:'#d1352b',part:'#f08c00',done:'#1f9d55'};
+const COL={todo:'#d1352b',part:'#f08c00',done:'#1f9d55',oth:'#0e9aa7'};
 for(const el of document.querySelectorAll('#map .ctl,#map .gps,#map .draw,#map .cutbar,#map .hint')){L.DomEvent.disableClickPropagation(el);L.DomEvent.disableScrollPropagation(el)}
 const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
 const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
 function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));if(!all.length&&PL()&&PL().sid==='harkujarve'){map.setView([59.405,24.62],14);return}if(all.length)map.fitBounds(L.latLngBounds(all),{padding:[10,10]});else if(me)map.setView(me,16)}
-function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
+function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return PL().by&&ps.every(p=>PL().by[p.o])?'oth':'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
 let selOff=null;
 function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP(),inPlan=new Set(plan().map(q=>String(q.s)));
  // mitte lükatavad lõigud/alad: hallid, katkendjoonega
@@ -224,11 +227,11 @@ let cheerT=null;
 function cheer(p){try{if(LV.id!==CHEER_ID)return;const pl=PL();if(!pl||pkey(pl,st.cur)!=='harkujarve')return;const sg=segsAll()[p.s],key=(sg&&sg.n)||String(p.s);let h=7;for(const ch of key)h=(h*31+ch.charCodeAt(0))>>>0;
  let o=$('cheer');if(!o){o=document.createElement('div');o.id='cheer';o.className='cheer';document.body.appendChild(o)}
  o.innerHTML=`<div><button aria-label="Sulge">✕</button><p>${esc(CHEERS[h%CHEERS.length])}</p></div>`;o.classList.add('on');o.querySelector('button').onclick=()=>o.classList.remove('on');clearTimeout(cheerT);cheerT=setTimeout(()=>o.classList.remove('on'),10000)}catch(e){}}
-function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.min(v,p.k);if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
+function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.min(v,p.k);if(PL().by)delete PL().by[p.o];if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
  if(PL().done[p.o]>=p.k){if(was<p.k)cheer(p);const cur=nextP();sel=null;if(!cur||cur===p||PL().cur===p.o)advance(p);const nx=nextP();if(nx&&st.sess)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}save();render()}
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
- ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
- <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×</span>
+ ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${PL().by&&PL().by[p.o]&&stat(p)==='done'?' oth':''}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
+ <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×${PL().by&&PL().by[p.o]&&cnt(p)?`<small class="by">${esc(PL().by[p.o])}</small>`:''}</span>
  <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Mitte lükatav">🚫</button></span></li>`}).join('');
  $('emptymsg').style.display=plan().length?'none':''}
 function obsList(){const O=obsArr();$('obl').innerHTML=O.length?O.map(o=>`<li class="${o.tmp?'tmp':''}" data-ob="${o.id}"><span class="ic">${TY[o.t]?TY[o.t][1]:'!'}</span><span class="nm">${esc(TY[o.t]?TY[o.t][0]:'Takistus')}${o.tmp?' (ajutine)':''}<small>${esc(o.n||'')}</small></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Takistusi pole veel märgitud.</span></li>'}
@@ -264,7 +267,7 @@ $('mn').onclick=()=>{const n=nextP();if(!n||plan()[mvI]===n){moveTo(mvI);return}
 $('mcan').onclick=()=>$('mdlg').classList.remove('on');$('mok').onclick=()=>{const v=parseInt($('mnum').value,10);if(v)moveTo(v-1)};
 let yes=null;function ask(t,mm,f){$('dt').textContent=t;$('dm').textContent=mm;yes=f;$('dy').style.display=f?'':'none';$('dlg').classList.add('on')}
 $('dn').onclick=()=>$('dlg').classList.remove('on');$('dy').onclick=()=>{$('dlg').classList.remove('on');yes&&yes()};
-function newSnow(){const p=PL();p.done={};p.rs=Date.now();delete p.cur;st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);undo=null;sel=null;eSnap=null;showEund();save();render()}
+function newSnow(){const p=PL();p.done={};delete p.by;p.rs=Date.now();delete p.cur;st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);undo=null;sel=null;eSnap=null;showEund();save();render()}
 $('reset').onclick=()=>ask('Uus lumesadu?','Selle raja lõigud märgitakse tegemata ja sõidujälg kustutatakse. Järjekord ja püsivad takistused jäävad alles.',newSnow);
 $('trc').onclick=()=>ask('Kustuta sõidujälg?','Sinine joon kaardilt kustutatakse. Läbimised ja tööpäevik jäävad alles.',()=>{st.trk=[];trkLine.setLatLngs([]);save()});
 $('auto').checked=st.auto!==false;$('auto').onchange=e=>{st.auto=e.target.checked;save()};
@@ -321,17 +324,30 @@ function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coo
  const last=st.trk[st.trk.length-1];const[x,y]=m(la,lo);
  if(!last||Math.hypot(...[0,1].map(i=>m(...last)[i]-[x,y][i]))>4){st.trk.push([+la.toFixed(6),+lo.toFixed(6)]);if(st.sess)st.sess.pts.push([+la.toFixed(6),+lo.toFixed(6),Math.round(pos.timestamp/1000)]);if(st.trk.length>20000)st.trk.splice(0,1000);trkLine.addLatLng(me);save()}
  if(st.auto!==false&&PL())detect(x,y,pos.timestamp)}
-function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date.now();
+function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date.now();try{detectOther(x,y,now)}catch(e){}
  for(const id in samp){const sp=samp[id],ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done');if(!ps.length)continue;
   if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;
   let ch1=false;sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true;ch1=true}});
-  if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];editSnap('läbimine');PL().done[p.o]=(PL().done[p.o]||0)+1;logEv(p,'GPS',now);sp.hit.clear();credited=p;ch1=true}
+  if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];editSnap('läbimine');PL().done[p.o]=(PL().done[p.o]||0)+1;if(PL().by)delete PL().by[p.o];logEv(p,'GPS',now);sp.hit.clear();credited=p;ch1=true}
   else if(ch1&&sp.hit.size>=4&&sp.hit.size/sp.pts.length>=0.25)onIt=ps[0];
   if(ch1){saveHits(id);save()}}
  // kui sõidad juba teisel tegemata lõigul, saab see praeguseks
  if(!credited&&onIt&&PL().cur!==onIt.o&&nextP()!==onIt&&!sel){PL().cur=onIt.o;save();render()}
  if(credited){if(stat(credited)==='done'){cheer(credited);if(sel===credited)sel=null;if(PL().cur===credited.o||nextP()===credited)advance(credited);const nx=nextP();if(nx)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}else PL().cur=credited.o;save();render();const sg=segsAll()[credited.s];$('gps').textContent=`+1 läbimine: ${sg?sg.n:''}`}
  else if(changed){const n2=Date.now();if(!lastT||n2-lastT>3000){lastT=n2;card()}}}
+// teiste radade lõigud: kui sõidad mõne muu raja tänaval (nt lähed kolleegile appi), loetakse läbimine sellele rajale
+function detectOther(x,y,now){const done=[];
+ for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan||!p.plan.length)continue;
+  let os=oSamp[pid];if(!os){const S=sgOf(p);os=oSamp[pid]={s:sampOf(S),bb:null};let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const id in os.s)for(const q of os.s[id].pts){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}os.bb=[x0-60,y0-60,x1+60,y1+60];
+   for(const id in os.s){const h=st.hits&&st.hits[pid+'|'+id],sp=os.s[id];if(h&&h.n===sp.pts.length&&now-h.t<HIT_KEEP){sp.hit=new Set(h.k);sp.t=h.t}}}
+  if(x<os.bb[0]||x>os.bb[2]||y<os.bb[1]||y>os.bb[3])continue;
+  for(const id in os.s){const sp=os.s[id],ps=p.plan.filter(q=>String(q.s)===id&&(p.done[q.o]||0)<q.k);if(!ps.length)continue;
+   if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;let ch=false;
+   sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;ch=true}});if(!ch)continue;
+   if(sp.hit.size/sp.pts.length>=0.8){const q=ps[0];p.done[q.o]=(p.done[q.o]||0)+1;if(p.by)delete p.by[q.o];sp.hit.clear();const sg=sgOf(p)[q.s];done.push(`${sg?sg.n:'?'} (${p.name})`);
+    if(st.sess)st.sess.ev.push([now,q.o,sg?sg.n:'?',p.done[q.o],'GPS',p.name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}
+   if(!st.hits)st.hits={};if(sp.hit.size)st.hits[pid+'|'+id]={n:sp.pts.length,t:sp.t,k:[...sp.hit]};else delete st.hits[pid+'|'+id]}}
+ if(done.length){save();toast('+1 läbimine: '+done.join(', '));try{lvSnapAll()}catch(e){}}}
 // ---------- töö ja tööpäevik ----------
 const dur=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60;return`${h}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
 const fdt=t=>new Date(t).toLocaleString('et-EE',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -529,7 +545,7 @@ async function lvFetch(){hello();if(LV.locked||!(LV.on||OWN()))return;let t;try{
   if(d.ty==='d'){try{if(lvApply(d))chg=true}catch(e){lvStat.err='Märgete viga: '+e.message}continue}
   if(typeof d.la!=='number')continue;if(!others[d.id])lvPlanT={};const tt=(m.time||0)*1000;const o=others[d.id]||(others[d.id]={n:'',pts:[]});if(d.n)o.n=d.n;if(!o.pts.some(p=>p[2]===tt))o.pts.push([d.la,d.lo,tt])}
  for(const id in others){const o=others[id];o.pts=o.pts.filter(p=>Date.now()-p[2]<30*60e3).sort((a,b)=>a[2]-b[2]);if(!o.pts.length)delete others[id]}
- try{if(chg){lvSig=doneSig();buildSamp();save();render()}}catch(e){lvStat.err='Viga: '+e.message}lvDraw();
+ try{for(const pid in st.plans)if(pid!==st.cur&&st.plans[pid].plan)lvSigs[pid]=doneSigOf(st.plans[pid],pid);if(chg){lvSig=doneSig();buildSamp();save();render()}}catch(e){lvStat.err='Viga: '+e.message}lvDraw();
  for(const k in pm){const[m,d]=pm[k];try{await lvRecvPlan(m,d)}catch(e){lvStat.err='Raja viga: '+e.message}}if(OWN())save();if($('ldlg').classList.contains('on'))lvList()}
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'praegu':m<120?m+' min tagasi':Math.round(m/60)+' h tagasi'};
 function lvDraw(){othLayer.clearLayers();if(LV.on)for(const id in others){const o=others[id],last=o.pts[o.pts.length-1];
@@ -578,6 +594,9 @@ function applyLock(){let o=$('lockov');
 setInterval(lkFetch,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)lkFetch()});
 // tehtud lõikude sünk: sama raja tehtud märked liiguvad kõigi sama koodiga telefonide vahel
 const pkey=(p,id)=>p.sid||p.builtin||id;
+function doneSigOf(p,pid){const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);return JSON.stringify([pkey(p,pid),p.rs||0,d])}
+const lvSigs={};function lvSnapAll(){if(!LV.on||LV.locked)return;for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan)continue;const sig=doneSigOf(p,pid);if(lvSigs[pid]===undefined){lvSigs[pid]=sig;continue}if(lvSigs[pid]===sig)continue;if(!quota('d'))return;lvSigs[pid]=sig;const[pk,rs,d]=JSON.parse(sig);
+ fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d})}).catch(()=>{})}}
 function doneSig(){const p=PL();if(!p)return'';const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);return JSON.stringify([pkey(p,st.cur),p.rs||0,d])}
 let lvSig=null,lvSnapT=0,lvPendSig=null,lvPendT=0;
 function lvSnap(force){if(!LV.on||LV.locked)return;const sig=doneSig();if(!sig)return;const now=Date.now();
@@ -586,8 +605,9 @@ function lvSnap(force){if(!LV.on||LV.locked)return;const sig=doneSig();if(!sig)r
  fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d})}).catch(()=>{})}
 function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];if(!p.done)p.done={};if(!Array.isArray(p.plan))return false;let c=false;
  if((m.rs||0)<(p.rs||0))return false;
- if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([])}}
- for(const q of p.plan){const v=m.d&&m.d[q.s];if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);c=true}}
+ if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};delete p.by;c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([])}}
+ for(const q of p.plan){const v=m.d&&m.d[q.s];if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);(p.by||(p.by={}))[q.o]=m.n?decodeURIComponent(m.n):'kolleeg';c=true}}
+ if(c)delete oSamp[id];
  return c&&id===st.cur?true:(c&&save(),false)}
 setInterval(()=>{if(!document.hidden)lvSnap()},3000);
 // raja muudatuste sünk (lõigud, alad, nimed, järjekord, takistused): uuem muudatus võidab, kustutamised liiguvad ka
