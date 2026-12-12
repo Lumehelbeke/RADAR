@@ -69,29 +69,32 @@ class LocationService : Service(), LocationListener {
         publishLive(loc)
     }
 
-    /** Asukoha jagamine teistele traktoritele (ntfy.sh kaudu), iga 15 s. */
+    /** Asukoha jagamine teistele traktoritele (ühine andmebaas), kuni iga 15 s. */
     private fun publishLive(loc: Location) {
         val now = System.currentTimeMillis()
-        // tasuta teenuse päevapiiri tõttu: kõige rohkem iga 2 minuti tagant ja ainult siis, kui oled liikunud vähemalt 40 m
-        if (now - lastPub < 120000L) return
+        if (now - lastPub < 15000L) return
         val lp = lastLoc
-        if (lp != null && lp.distanceTo(loc) < 40f && now - lastPub < 900000L) return
+        if (lp != null && lp.distanceTo(loc) < 10f && now - lastPub < 120000L) return
         val p = getSharedPreferences("live", Context.MODE_PRIVATE)
-        val topic = p.getString("topic", "") ?: ""
-        if (topic.isEmpty()) return
+        val base = p.getString("topic", "") ?: ""
+        if (!base.startsWith("https://")) return
+        val id = p.getString("id", "") ?: ""
+        if (id.isEmpty()) return
         lastPub = now
         lastLoc = Location(loc)
         val body = org.json.JSONObject()
-            .put("id", p.getString("id", ""))
+            .put("id", id)
             .put("n", p.getString("name", ""))
             .put("la", Math.round(loc.latitude * 1e6) / 1e6)
             .put("lo", Math.round(loc.longitude * 1e6) / 1e6)
+            .put("t", org.json.JSONObject().put(".sv", "timestamp"))
             .toString()
+        val key = id.replace(Regex("[.#$\\[\\]/]"), "_")
         exec.execute {
             try {
-                val c = java.net.URL("https://ntfy.sh/" + topic).openConnection() as java.net.HttpURLConnection
-                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 8000; c.readTimeout = 8000
-                c.setRequestProperty("User-Agent", "RADAR-lumi")
+                val c = java.net.URL("$base/loc/$key.json").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "PUT"; c.doOutput = true; c.connectTimeout = 8000; c.readTimeout = 8000
+                c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 c.responseCode; c.disconnect()
             } catch (_: Exception) {}
