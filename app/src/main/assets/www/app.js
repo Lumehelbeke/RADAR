@@ -285,10 +285,12 @@ function setArrow(la,lo){const S=SG(),[x,y]=m(la,lo);let best=[1e9,null];
  if(q.dir===dir){delete q.dir;toast('Nool eemaldatud: '+S[q.s].n)}else{q.dir=dir;toast('➤ Nool lisatud: '+S[q.s].n)}save();render()}
 function openOb(o){edit=o;$('ot').textContent=o.id?'Muuda takistust':'Uus takistus';
  $('och').innerHTML=Object.entries(TY).map(([k,v])=>`<button data-t="${k}" class="${o.t===k?'on':''}">${v[0]}</button>`).join('')+(o.id?'':'<button data-t="nool" style="border-color:#2563eb;color:#2563eb">➤ Alguse nool</button>');
- $('onote').value=o.n||'';$('otmp').checked=!!o.tmp;$('odel').style.display=o.id?'':'none';$('odlg').classList.add('on')}
+ $('onote').value=o.n||'';setTmp(!!o.tmp);$('odel').style.display=o.id?'':'none';$('odlg').classList.add('on')}
 $('bo').onclick=()=>setAdd(!addMode);$('oa2').onclick=()=>{setAdd(true);window.scrollTo({top:0,behavior:'smooth'})};
 $('oa3').onclick=()=>{if(!me){ask('Asukoht puudub','Lülita enne GPS sisse (📍 nupp kaardil).',null);return}openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:false})};
-$('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;if(edit.t==='auto')$('otmp').checked=true;for(const x of $('och').children)x.classList.toggle('on',x===b)});
+function setTmp(v){$('otmp').checked=v;for(const x of $('otc').children)x.classList.toggle('on',(x.dataset.v==='1')===v)}
+$('otc').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTmp(b.dataset.v==='1')});
+$('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;if(edit.t==='auto')setTmp(true);for(const x of $('och').children)x.classList.toggle('on',x===b)});
 $('ocan').onclick=()=>$('odlg').classList.remove('on');
 $('osave').onclick=()=>{if(edit.t==='nool'){$('odlg').classList.remove('on');setArrow(edit.la,edit.lo);return}
 const O=obsArr();edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O[i]=edit}else{edit.id='o'+Date.now();O.push(edit)}if(st.sess){const L2=st.sess.obs||(st.sess.obs=[]),k=L2.findIndex(o=>o.id===edit.id),c=Object.assign({},edit);if(k>=0)L2[k]=c;else L2.push(c)}save();$('odlg').classList.remove('on');render()};
@@ -320,12 +322,12 @@ $('ba').onclick=()=>{follow=false;$('bf').classList.remove('on');PL()&&plan().le
 const obG=document.createElement('div');obG.className='obglow';obG.innerHTML='<span></span>';document.body.appendChild(obG);let obGT=null;
 function allObs(){const r=[];for(const k in st.plans){const q=st.plans[k];if(q&&!q.gone)for(const o of (q.obs||[]))r.push(o)}for(const o of (st.freeObs||[]))r.push(o);return r}
 function obWarn(la,lo){const[x,y]=m(la,lo);let best=null,bd=1e9;
- for(const o of allObs()){if(o.la==null)continue;const[ox,oy]=m(o.la,o.lo),d=Math.hypot(ox-x,oy-y);if(d>50)continue;
-  if(d>12&&heading!=null){let a=Math.atan2(ox-x,oy-y)*180/Math.PI-heading;a=((a+540)%360)-180;if(Math.abs(a)>75)continue}
+ for(const o of allObs()){if(o.la==null)continue;const[ox,oy]=m(o.la,o.lo),d=Math.hypot(ox-x,oy-y);if(d>25)continue;
+  if(d>8&&heading!=null){let a=Math.atan2(ox-x,oy-y)*180/Math.PI-heading;a=((a+540)%360)-180;if(Math.abs(a)>75)continue}
   if(d<bd){bd=d;best=o}}
  clearTimeout(obGT);
  if(!best){obG.classList.remove('on','near');return}
- obG.classList.add('on');obG.classList.toggle('near',bd<20);
+ obG.classList.add('on');obG.classList.toggle('near',bd<12);
  obG.firstChild.textContent='⚠ '+(TY[best.t]?TY[best.t][0]:'Takistus')+(best.n?' – '+best.n:'')+' · '+Math.round(bd)+' m';
  obGT=setTimeout(()=>obG.classList.remove('on','near'),15000)}
 function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coords;me=[la,lo];if(prevMe){const[x1,y1]=m(prevMe[0],prevMe[1]),[x2,y2]=m(la,lo);if(Math.hypot(x2-x1,y2-y1)>8){heading=Math.atan2(x2-x1,y2-y1)*180/Math.PI;prevMe=me}}else prevMe=me;if(live)lvPub();
@@ -338,7 +340,11 @@ function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coo
  if(a>35)return;
  const last=st.trk[st.trk.length-1];const[x,y]=m(la,lo);
  if(!last||Math.hypot(...[0,1].map(i=>m(...last)[i]-[x,y][i]))>4){st.trk.push([+la.toFixed(6),+lo.toFixed(6)]);if(st.sess)st.sess.pts.push([+la.toFixed(6),+lo.toFixed(6),Math.round(pos.timestamp/1000)]);if(st.trk.length>20000)st.trk.splice(0,1000);trkLine.addLatLng(me);save()}
+ // üle 30 km/h on lihtsalt läbisõit – tööks ei loeta
+ let spd=pos.coords.speed;if((spd==null||isNaN(spd))&&spdP){const dt=(pos.timestamp-spdP[2])/1000;if(dt>0.5)spd=Math.hypot(x-spdP[0],y-spdP[1])/dt}spdP=[x,y,pos.timestamp];
+ if(spd!=null&&spd>30/3.6){if(live)$('gps').textContent=`Läbisõit ${Math.round(spd*3.6)} km/h – ei loeta`;return}
  if(st.auto!==false&&PL())detect(x,y,pos.timestamp)}
+let spdP=null;
 function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date.now();try{detectOther(x,y,now)}catch(e){}
  for(const id in samp){const sp=samp[id];let ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done'),xp=null;if(!ps.length){if(!st.sess)continue;xp=plan().find(p=>String(p.s)===id);if(!xp)continue;ps=[xp]}
   if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;
