@@ -63,12 +63,12 @@ function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(p=>m(p[0],
 // ---------- kaart ----------
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([59.428,24.535],15);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-const COL={todo:'#d1352b',part:'#f08c00',done:'#1f9d55',oth:'#0e9aa7'};
+const COL={todo:'#d1352b',part:'#f08c00',done:'#1f9d55',oth:'#0e9aa7',xtra:'#7b3fe4'};
 for(const el of document.querySelectorAll('#map .ctl,#map .gps,#map .draw,#map .cutbar,#map .hint')){L.DomEvent.disableClickPropagation(el);L.DomEvent.disableScrollPropagation(el)}
 const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
 const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
 function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));if(!all.length&&PL()&&PL().sid==='harkujarve'){map.setView([59.405,24.62],14);return}if(all.length)map.fitBounds(L.latLngBounds(all),{padding:[10,10]});else if(me)map.setView(me,16)}
-function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return PL().by&&ps.every(p=>PL().by[p.o])?'oth':'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
+function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return PL().xtra&&ps.some(p=>PL().xtra[p.o])?'xtra':PL().by&&ps.every(p=>PL().by[p.o])?'oth':'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
 let selOff=null;
 function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP(),inPlan=new Set(plan().map(q=>String(q.s)));
  // mitte lükatavad lõigud/alad: hallid, katkendjoonega
@@ -200,12 +200,12 @@ function card(){if(sel)selOff=null;const el=$('now');const S=segsAll();
   $('pdraw').onclick=()=>startDraw(K==='ala',p.s);return}
  const i=plan().indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=sp?Math.round(sp.hit.size/sp.pts.length*100):0,drv=false;el.classList.toggle('drive',drv);
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
- <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist</span></div>
+ <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${c}/${p.k} läbimist${PL().xtra&&PL().xtra[p.o]?` <b class="xt">+${PL().xtra[p.o]} lisa</b>`:''}</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
  ${drv?`<div class="drv" id="drv">${navTxt(p,sg)}</div>`:''}
- <div class="row${drv?' big':''}"><button class="b g" id="fin">Tehtud</button><button class="b p" id="plus">+1 läbimine</button><button class="b" id="nx">Järgmine ▶</button>${drv?'<button class="b" id="obx" style="border-color:var(--warn,#f08c00)">⚠ Takistus</button>':'<button class="b" id="zm">Näita kaardil</button>'}<button class="b" id="mod" style="grid-column:1/-1">${modOpen?'✕ Sulge muutmine':'✏ Muuda'}</button></div>
+ <div class="row${drv?' big':''}"><button class="b g" id="fin">Tehtud</button><button class="b p" id="plus">+1 läbimine</button><button class="b" id="nx">Järgmine ▶</button>${drv?'<button class="b" id="obx" style="border-color:var(--warn,#f08c00)">⚠ Takistus</button>':'<button class="b" id="zm">Näita kaardil</button>'}${c>0?`<button class="b" id="unm" style="grid-column:1/-1">↺ Võta läbimine tagasi (${c}/${p.k}${PL().xtra&&PL().xtra[p.o]?' +'+PL().xtra[p.o]:''})</button>`:''}<button class="b" id="mod" style="grid-column:1/-1">${modOpen?'✕ Sulge muutmine':'✏ Muuda'}</button></div>
  ${modOpen?`<div class="row">${sg.a?'':'<button class="b" id="cut">✂ Lõika / lühenda</button><button class="b" id="ext">➕ Pikenda</button><button class="b" id="mrg">🔗 Liida teisega</button>'}<button class="b" id="ren">✏ Muuda nime</button><button class="b" id="km">− läbimine (${p.k}×)</button><button class="b" id="kp">+ läbimine (${p.k}×)</button><button class="b" id="off" style="grid-column:1/-1">🚫 Mitte lükatav</button></div>`:''}`;
- $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);
+ $('plus').onclick=()=>ok?addX(p,'käsitsi'):mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);$('unm')&&($('unm').onclick=()=>{sel=p;const P=PL();if(P.xtra&&P.xtra[p.o]){editSnap('märge');if(!--P.xtra[p.o])delete P.xtra[p.o];(P.xt||(P.xt={}))[p.o]=Date.now();save();render()}else mark(p,cnt(p)-1)});
  $('nx').onclick=()=>{const c0=sel||nextP();sel=null;advance(c0);save();focus(nextP());render()};
  $('mod').onclick=()=>{modOpen=!modOpen;render()};$('obx')&&($('obx').onclick=()=>{if(me)openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:true});else{setAdd(true);toast('Puuduta kaardil takistuse kohta')}});
  $('km')&&($('km').onclick=()=>{if(p.k>1){p.k--;save();render()}});$('kp')&&($('kp').onclick=()=>{if(p.k<8){p.k++;save();render()}});$('off')&&($('off').onclick=()=>offItem(p));$('zm')&&($('zm').onclick=()=>focus(p));$('cut')&&($('cut').onclick=()=>startCut(p));$('ext')&&($('ext').onclick=()=>startDraw(false,null,p.s));$('mrg')&&($('mrg').onclick=()=>startMerge(p));$('ren')&&($('ren').onclick=()=>renameSeg(p));}
@@ -227,11 +227,13 @@ let cheerT=null;
 function cheer(p){try{if(LV.id!==CHEER_ID)return;const pl=PL();if(!pl||pkey(pl,st.cur)!=='harkujarve')return;const sg=segsAll()[p.s],key=(sg&&sg.n)||String(p.s);let h=7;for(const ch of key)h=(h*31+ch.charCodeAt(0))>>>0;
  let o=$('cheer');if(!o){o=document.createElement('div');o.id='cheer';o.className='cheer';document.body.appendChild(o)}
  o.innerHTML=`<div><button aria-label="Sulge">✕</button><p>${esc(CHEERS[h%CHEERS.length])}</p></div>`;o.classList.add('on');o.querySelector('button').onclick=()=>o.classList.remove('on');clearTimeout(cheerT);cheerT=setTimeout(()=>o.classList.remove('on'),10000)}catch(e){}}
-function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.min(v,p.k);if(PL().by)delete PL().by[p.o];if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
+function addX(p,how,t){const P=PL();editSnap('märge');(P.xtra||(P.xtra={}))[p.o]=(P.xtra[p.o]||0)+1;(P.xt||(P.xt={}))[p.o]=Date.now();if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',(P.done[p.o]||0)+'+'+P.xtra[p.o],how+' (lisaläbimine)',P.name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}save();render();toast('Lisaläbimine: '+((segsAll()[p.s]||{}).n||'')+' (+'+P.xtra[p.o]+')')}
+function noteDec(P,before){for(const q of P.plan){const n=P.done[q.o]||0;if(n<(before[q.o]||0)){if(P.xtra&&P.xtra[q.o]){delete P.xtra[q.o];(P.xt||(P.xt={}))[q.o]=Date.now()}(P.dz||(P.dz={}))[q.s]=[n,Date.now()];if(!n&&P.by)delete P.by[q.o]}}}
+function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.max(0,Math.min(v,p.k));if(PL().done[p.o]<was)noteDec(PL(),{[p.o]:was});else if(PL().by)delete PL().by[p.o];if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
  if(PL().done[p.o]>=p.k){if(was<p.k)cheer(p);const cur=nextP();sel=null;if(!cur||cur===p||PL().cur===p.o)advance(p);const nx=nextP();if(nx&&st.sess)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}save();render()}
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
- ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${PL().by&&PL().by[p.o]&&stat(p)==='done'?' oth':''}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
- <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×${PL().by&&PL().by[p.o]&&cnt(p)?`<small class="by">${esc(PL().by[p.o])}</small>`:''}</span>
+ ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${PL().by&&PL().by[p.o]&&stat(p)==='done'?' oth':''}${PL().xtra&&PL().xtra[p.o]&&stat(p)==='done'?' xtra':''}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
+ <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${cnt(p)}/${p.k}×${PL().xtra&&PL().xtra[p.o]?`<b class="xt">+${PL().xtra[p.o]}</b>`:''}${PL().by&&PL().by[p.o]&&cnt(p)?`<small class="by">${esc(PL().by[p.o])}</small>`:''}</span>
  <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Mitte lükatav">🚫</button></span></li>`}).join('');
  $('emptymsg').style.display=plan().length?'none':''}
 function obsList(){const O=obsArr();$('obl').innerHTML=O.length?O.map(o=>`<li class="${o.tmp?'tmp':''}" data-ob="${o.id}"><span class="ic">${TY[o.t]?TY[o.t][1]:'!'}</span><span class="nm">${esc(TY[o.t]?TY[o.t][0]:'Takistus')}${o.tmp?' (ajutine)':''}<small>${esc(o.n||'')}</small></span></li>`).join(''):'<li><span class="nm" style="color:var(--mut)">Takistusi pole veel märgitud.</span></li>'}
@@ -267,7 +269,7 @@ $('mn').onclick=()=>{const n=nextP();if(!n||plan()[mvI]===n){moveTo(mvI);return}
 $('mcan').onclick=()=>$('mdlg').classList.remove('on');$('mok').onclick=()=>{const v=parseInt($('mnum').value,10);if(v)moveTo(v-1)};
 let yes=null;function ask(t,mm,f){$('dt').textContent=t;$('dm').textContent=mm;yes=f;$('dy').style.display=f?'':'none';$('dlg').classList.add('on')}
 $('dn').onclick=()=>$('dlg').classList.remove('on');$('dy').onclick=()=>{$('dlg').classList.remove('on');yes&&yes()};
-function newSnow(){const p=PL();p.done={};delete p.by;p.rs=Date.now();delete p.cur;st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);undo=null;sel=null;eSnap=null;showEund();save();render()}
+function newSnow(){const p=PL();p.done={};delete p.by;p.rs=Date.now();delete p.cur;st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);delete p.dz;delete p.xtra;delete p.xt;undo=null;sel=null;eSnap=null;showEund();save();render()}
 $('reset').onclick=()=>ask('Uus lumesadu?','Selle raja lõigud märgitakse tegemata ja sõidujälg kustutatakse. Järjekord ja püsivad takistused jäävad alles.',newSnow);
 $('trc').onclick=()=>ask('Kustuta sõidujälg?','Sinine joon kaardilt kustutatakse. Läbimised ja tööpäevik jäävad alles.',()=>{st.trk=[];trkLine.setLatLngs([]);save()});
 $('auto').checked=st.auto!==false;$('auto').onchange=e=>{st.auto=e.target.checked;save()};
@@ -286,7 +288,7 @@ function openOb(o){edit=o;$('ot').textContent=o.id?'Muuda takistust':'Uus takist
  $('onote').value=o.n||'';$('otmp').checked=!!o.tmp;$('odel').style.display=o.id?'':'none';$('odlg').classList.add('on')}
 $('bo').onclick=()=>setAdd(!addMode);$('oa2').onclick=()=>{setAdd(true);window.scrollTo({top:0,behavior:'smooth'})};
 $('oa3').onclick=()=>{if(!me){ask('Asukoht puudub','Lülita enne GPS sisse (📍 nupp kaardil).',null);return}openOb({la:me[0],lo:me[1],t:'muu',n:'',tmp:false})};
-$('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;for(const x of $('och').children)x.classList.toggle('on',x===b)});
+$('och').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;edit.t=b.dataset.t;if(edit.t==='auto')$('otmp').checked=true;for(const x of $('och').children)x.classList.toggle('on',x===b)});
 $('ocan').onclick=()=>$('odlg').classList.remove('on');
 $('osave').onclick=()=>{if(edit.t==='nool'){$('odlg').classList.remove('on');setArrow(edit.la,edit.lo);return}
 const O=obsArr();edit.n=$('onote').value.trim();edit.tmp=$('otmp').checked;if(edit.id){const i=O.findIndex(o=>o.id===edit.id);if(i>=0)O[i]=edit}else{edit.id='o'+Date.now();O.push(edit)}if(st.sess){const L2=st.sess.obs||(st.sess.obs=[]),k=L2.findIndex(o=>o.id===edit.id),c=Object.assign({},edit);if(k>=0)L2[k]=c;else L2.push(c)}save();$('odlg').classList.remove('on');render()};
@@ -314,20 +316,34 @@ $('bg').onclick=()=>{if(visNow()){LV.vis=false;if(!st.sess)gpsOff();toast('Sinu 
 $('bf').onclick=()=>{follow=!follow;$('bf').classList.toggle('on',follow);if(follow&&me)map.panTo(me)};$('bf').classList.toggle('on',follow);
 map.on('dragstart',()=>{follow=false;$('bf').classList.remove('on')});
 $('ba').onclick=()=>{follow=false;$('bf').classList.remove('on');PL()&&plan().length?fitPlan():(st.trk.length?map.fitBounds(trkLine.getBounds(),{padding:[20,20]}):fitPlan())};
+// Takistuse hoiatus: pulseeriv punane kuma ekraani äärtes
+const obG=document.createElement('div');obG.className='obglow';obG.innerHTML='<span></span>';document.body.appendChild(obG);let obGT=null;
+function allObs(){const r=[];for(const k in st.plans){const q=st.plans[k];if(q&&!q.gone)for(const o of (q.obs||[]))r.push(o)}for(const o of (st.freeObs||[]))r.push(o);return r}
+function obWarn(la,lo){const[x,y]=m(la,lo);let best=null,bd=1e9;
+ for(const o of allObs()){if(o.la==null)continue;const[ox,oy]=m(o.la,o.lo),d=Math.hypot(ox-x,oy-y);if(d>50)continue;
+  if(d>12&&heading!=null){let a=Math.atan2(ox-x,oy-y)*180/Math.PI-heading;a=((a+540)%360)-180;if(Math.abs(a)>75)continue}
+  if(d<bd){bd=d;best=o}}
+ clearTimeout(obGT);
+ if(!best){obG.classList.remove('on','near');return}
+ obG.classList.add('on');obG.classList.toggle('near',bd<20);
+ obG.firstChild.textContent='⚠ '+(TY[best.t]?TY[best.t][0]:'Takistus')+(best.n?' – '+best.n:'')+' · '+Math.round(bd)+' m';
+ obGT=setTimeout(()=>obG.classList.remove('on','near'),15000)}
 function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coords;me=[la,lo];if(prevMe){const[x1,y1]=m(prevMe[0],prevMe[1]),[x2,y2]=m(la,lo);if(Math.hypot(x2-x1,y2-y1)>8){heading=Math.atan2(x2-x1,y2-y1)*180/Math.PI;prevMe=me}}else prevMe=me;if(live)lvPub();
  if(live&&st.sess&&$('drv')){const n2=Date.now();if(n2-navT>2000){navT=n2;const p=sel||nextP();if(p&&segsAll()[p.s])$('drv').innerHTML=navTxt(p,segsAll()[p.s])}}
  $('gps').textContent=`GPS: täpsus ${Math.round(a)} m`;
  if(!meMk){meMk=L.marker(me,{icon:L.divIcon({className:'me'}),interactive:false,zIndexOffset:1000}).addTo(map);acc=L.circle(me,{radius:a,color:'#2563eb',weight:1,fillOpacity:.08,interactive:false}).addTo(map)}
  else{meMk.setLatLng(me);acc.setLatLng(me).setRadius(a)}
  if(follow&&live&&!drawing)map.panTo(me,{animate:true});
+ if(live)try{obWarn(la,lo)}catch(e){}
  if(a>35)return;
  const last=st.trk[st.trk.length-1];const[x,y]=m(la,lo);
  if(!last||Math.hypot(...[0,1].map(i=>m(...last)[i]-[x,y][i]))>4){st.trk.push([+la.toFixed(6),+lo.toFixed(6)]);if(st.sess)st.sess.pts.push([+la.toFixed(6),+lo.toFixed(6),Math.round(pos.timestamp/1000)]);if(st.trk.length>20000)st.trk.splice(0,1000);trkLine.addLatLng(me);save()}
  if(st.auto!==false&&PL())detect(x,y,pos.timestamp)}
 function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date.now();try{detectOther(x,y,now)}catch(e){}
- for(const id in samp){const sp=samp[id],ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done');if(!ps.length)continue;
+ for(const id in samp){const sp=samp[id];let ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done'),xp=null;if(!ps.length){if(!st.sess)continue;xp=plan().find(p=>String(p.s)===id);if(!xp)continue;ps=[xp]}
   if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;
   let ch1=false;sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true;ch1=true}});
+  if(xp){if(sp.hit.size/sp.pts.length>=0.8){sp.hit.clear();saveHits(id);addX(xp,'GPS',now)}else if(ch1)saveHits(id);continue}
   if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];editSnap('läbimine');PL().done[p.o]=(PL().done[p.o]||0)+1;if(PL().by)delete PL().by[p.o];logEv(p,'GPS',now);sp.hit.clear();credited=p;ch1=true}
   else if(ch1&&sp.hit.size>=4&&sp.hit.size/sp.pts.length>=0.25)onIt=ps[0];
   if(ch1){saveHits(id);save()}}
@@ -429,9 +445,9 @@ let cutP=null,cutNew=null;
 const segStore=p=>p.builtin?(p.extra||(p.extra={})):(p.segs||(p.segs={}));
 // tagasivõtmine (lõikamine, pikendamine, liitmine)
 let eSnap=null;const eund=document.createElement('button');eund.className='eund';$('map').appendChild(eund);L.DomEvent.disableClickPropagation(eund);
-function editSnap(label){const p=PL();eSnap={id:st.cur,label,d:JSON.stringify({plan:p.plan,done:p.done,segs:p.segs||null,extra:p.extra||null,cur:p.cur})};showEund()}
+function editSnap(label){const p=PL();eSnap={id:st.cur,label,d:JSON.stringify({xtra:p.xtra||null,plan:p.plan,done:p.done,segs:p.segs||null,extra:p.extra||null,cur:p.cur})};showEund()}
 function showEund(){eund.style.display=eSnap&&eSnap.id===st.cur?'':'none';if(eSnap)eund.textContent='↶ Võta tagasi: '+eSnap.label}
-eund.onclick=()=>{if(!eSnap)return;const p=st.plans[eSnap.id],d=JSON.parse(eSnap.d);p.plan=d.plan;p.done=d.done;p.cur=d.cur;if(d.segs)p.segs=d.segs;else delete p.segs;if(d.extra)p.extra=d.extra;else delete p.extra;
+eund.onclick=()=>{if(!eSnap)return;const p=st.plans[eSnap.id],d=JSON.parse(eSnap.d);const bf=Object.assign({},p.done);p.plan=d.plan;p.done=d.done;noteDec(p,bf);if(d.xtra)p.xtra=d.xtra;else delete p.xtra;p.cur=d.cur;if(d.segs)p.segs=d.segs;else delete p.segs;if(d.extra)p.extra=d.extra;else delete p.extra;
  eSnap=null;showEund();$('kdlg').classList.remove('on');drawLayer.clearLayers();stopCut();sel=null;buildSamp();for(const k in samp)samp[k].hit.clear();save();render()};
 showEund();
 // kahe lõigu liitmine
@@ -594,19 +610,22 @@ function applyLock(){let o=$('lockov');
 setInterval(lkFetch,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)lkFetch()});
 // tehtud lõikude sünk: sama raja tehtud märked liiguvad kõigi sama koodiga telefonide vahel
 const pkey=(p,id)=>p.sid||p.builtin||id;
-function doneSigOf(p,pid){const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);return JSON.stringify([pkey(p,pid),p.rs||0,d])}
-const lvSigs={};function lvSnapAll(){if(!LV.on||LV.locked)return;for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan)continue;const sig=doneSigOf(p,pid);if(lvSigs[pid]===undefined){lvSigs[pid]=sig;continue}if(lvSigs[pid]===sig)continue;if(!quota('d'))return;lvSigs[pid]=sig;const[pk,rs,d]=JSON.parse(sig);
- fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d})}).catch(()=>{})}}
-function doneSig(){const p=PL();if(!p)return'';const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);return JSON.stringify([pkey(p,st.cur),p.rs||0,d])}
+function doneSigOf(p,pid){const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);const x={};for(const q of p.plan)if(p.xt&&p.xt[q.o])x[q.s]=[(p.xtra&&p.xtra[q.o])||0,p.xt[q.o]];return JSON.stringify([pkey(p,pid),p.rs||0,d,p.dz||{},x])}
+const lvSigs={};function lvSnapAll(){if(!LV.on||LV.locked)return;for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan)continue;const sig=doneSigOf(p,pid);if(lvSigs[pid]===undefined){lvSigs[pid]=sig;continue}if(lvSigs[pid]===sig)continue;if(!quota('d'))return;lvSigs[pid]=sig;const[pk,rs,d,z,x]=JSON.parse(sig);
+ fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d,z,x})}).catch(()=>{})}}
+function doneSig(){const p=PL();if(!p)return'';return doneSigOf(p,st.cur)}
 let lvSig=null,lvSnapT=0,lvPendSig=null,lvPendT=0;
 function lvSnap(force){if(!LV.on||LV.locked)return;const sig=doneSig();if(!sig)return;const now=Date.now();
  if(!force){if(sig===lvSig){if(now-lvSnapT<60*60e3||!Object.keys(others).length)return}else{if(lvPendSig!==sig){lvPendSig=sig;lvPendT=now;return}if(now-lvPendT<15000)return}}
- if(!quota('d'))return;lvSig=sig;lvSnapT=Date.now();const [pk,rs,d]=JSON.parse(sig);
- fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d})}).catch(()=>{})}
+ if(!quota('d'))return;lvSig=sig;lvSnapT=Date.now();const [pk,rs,d,z,x]=JSON.parse(sig);
+ fetch('https://ntfy.sh/'+topic(),{method:'POST',body:JSON.stringify({id:LV.id,n:LV.name,ty:'d',pk,rs,d,z,x})}).catch(()=>{})}
 function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];if(!p.done)p.done={};if(!Array.isArray(p.plan))return false;let c=false;
  if((m.rs||0)<(p.rs||0))return false;
- if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};delete p.by;c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([])}}
- for(const q of p.plan){const v=m.d&&m.d[q.s];if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);(p.by||(p.by={}))[q.o]=m.n?decodeURIComponent(m.n):'kolleeg';c=true}}
+ if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};delete p.by;delete p.dz;delete p.xtra;delete p.xt;if(p.obs)p.obs=p.obs.filter(o=>!o.tmp||(+String(o.id).slice(1)||0)>m.rs);c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([])}}
+ const Z=p.dz||(p.dz={}),mz=m.z||{};
+ for(const s in mz){const r=mz[s];if(!Z[s]||r[1]>Z[s][1]){Z[s]=r;for(const q of p.plan)if(String(q.s)===s&&(p.done[q.o]||0)>r[0]){p.done[q.o]=r[0];if(!r[0]&&p.by)delete p.by[q.o];c=true}}}
+ for(const q of p.plan){let v=m.d&&m.d[q.s];if(v&&Z[q.s]&&!(mz[q.s]&&mz[q.s][1]>=Z[q.s][1]))v=Math.min(v,Z[q.s][0]);if(v&&(p.done[q.o]||0)<Math.min(v,q.k)){p.done[q.o]=Math.min(v,q.k);(p.by||(p.by={}))[q.o]=m.n?decodeURIComponent(m.n):'kolleeg';c=true}}
+ for(const q of p.plan){const r=m.x&&m.x[q.s];if(Array.isArray(r)&&r[1]>((p.xt&&p.xt[q.o])||0)){(p.xt||(p.xt={}))[q.o]=r[1];const P2=p.xtra||(p.xtra={});if((P2[q.o]||0)!==r[0]){if(r[0])P2[q.o]=r[0];else delete P2[q.o];c=true}}}
  if(c)delete oSamp[id];
  return c&&id===st.cur?true:(c&&save(),false)}
 setInterval(()=>{if(!document.hidden)lvSnap()},3000);
