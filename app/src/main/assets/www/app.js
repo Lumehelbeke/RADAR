@@ -73,7 +73,7 @@ for(const el of document.querySelectorAll('#map .ctl,#map .gps,#map .draw,#map .
 const segLayer=L.layerGroup().addTo(map),numLayer=L.layerGroup().addTo(map),obLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
 const trkLine=L.polyline(st.trk,{color:'#2563eb',weight:4,opacity:.7}).addTo(map);
 function fitPlan(){const S=SG(),all=[].concat(...Object.values(S).map(s=>s.g));if(!all.length&&PL()&&PL().sid==='harkujarve'){map.setView([59.405,24.62],14);return}if(all.length)map.fitBounds(L.latLngBounds(all),{padding:[10,10]});else if(me)map.setView(me,16)}
-function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return PL().xtra&&ps.some(p=>PL().xtra[p.o])?'xtra':PL().by&&ps.every(p=>PL().by[p.o])?'oth':'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
+function segStat(s){const ps=plan().filter(p=>String(p.s)===String(s));if(!ps.length)return'todo';if(ps.every(p=>stat(p)==='done'))return PL().by&&ps.every(p=>PL().by[p.o])?'oth':'done';if(ps.some(p=>stat(p)!=='todo'))return'part';return'todo'}
 let selOff=null;
 function drawMap(){segLayer.clearLayers();numLayer.clearLayers();if(!PL())return;const S=SG(),cur=sel||nextP(),inPlan=new Set(plan().map(q=>String(q.s)));
  // mitte lükatavad lõigud/alad: hallid, katkendjoonega
@@ -239,7 +239,7 @@ function noteDec(P,before){for(const q of P.plan){const n=P.done[q.o]||0;if(n<(b
 function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.max(0,Math.min(v,p.k));if(PL().done[p.o]<was)noteDec(PL(),{[p.o]:was});else if(PL().by)delete PL().by[p.o];if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
  if(PL().done[p.o]>=p.k){if(was<p.k)cheer(p);const cur=nextP();sel=null;if(!cur||cur===p||PL().cur===p.o)advance(p);const nx=nextP();if(nx&&st.sess)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}save();render()}
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
- ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${PL().by&&PL().by[p.o]&&stat(p)==='done'?' oth':''}${PL().xtra&&PL().xtra[p.o]&&stat(p)==='done'?' xtra':''}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
+ ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${PL().by&&PL().by[p.o]&&stat(p)==='done'?' oth':''}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
  <span class="nm">${esc(sg.n)}<small>${sg.pend?'📍 asukoht märkimata':(sg.a?'▦ ':'')+sizeTxt(sg)}${p.t?' · '+esc(p.t):''}</small></span><span class="c">${rndOf(PL(),p.o)>1?`<small class="rn">${rndOf(PL(),p.o)}. ring</small>`:''}${cnt(p)}/${p.k}×${PL().xtra&&PL().xtra[p.o]?`<b class="xt">+${PL().xtra[p.o]}</b>`:''}${PL().by&&PL().by[p.o]&&cnt(p)?`<small class="by">${esc(PL().by[p.o])}</small>`:''}</span>
  <span class="ed"><button data-a="mv">Tõsta…</button><button data-a="up">▲</button><button data-a="dn">▼</button><button data-a="km">−</button><span>${p.k}×</span><button data-a="kp">+</button><button data-a="rm" aria-label="Mitte lükatav">🚫</button></span></li>`}).join('');
  $('emptymsg').style.display=plan().length?'none':''}
@@ -356,7 +356,7 @@ function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date
  for(const id in samp){const sp=samp[id];let ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done'),xp=null;if(!ps.length){if(!st.sess)continue;xp=plan().find(p=>String(p.s)===id);if(!xp)continue;ps=[xp]}
   if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;
   let ch1=false;sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true;ch1=true}});
-  if(xp){if(sp.hit.size/sp.pts.length>=0.8){sp.hit.clear();saveHits(id);addX(xp,'GPS',now)}else if(ch1)saveHits(id);continue}
+  if(xp){if(sp.hit.size/sp.pts.length>=0.8){sp.hit.clear();saveHits(id);const ev=(st.sess&&st.sess.ev)||[];let lt=0;for(const e of ev)if(e[1]===xp.o&&e[5]===PL().name)lt=Math.max(lt,e[0]);if(now-lt>15*60e3)addX(xp,'GPS',now)}else if(ch1)saveHits(id);continue}
   if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];editSnap('läbimine');PL().done[p.o]=(PL().done[p.o]||0)+1;if(PL().by)delete PL().by[p.o];logEv(p,'GPS',now);sp.hit.clear();credited=p;ch1=true}
   else if(ch1&&sp.hit.size>=4&&sp.hit.size/sp.pts.length>=0.25)onIt=ps[0];
   if(ch1){saveHits(id);save()}}
