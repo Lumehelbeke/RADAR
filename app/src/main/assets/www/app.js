@@ -557,7 +557,7 @@ const GT=(window.GROUP&&GROUP.topic)||'radar-proov-testgrupp-000000',topic=()=>G
 const FBU='https://radar-lumi-default-rtdb.europe-west1.firebasedatabase.app',FBG=FBU+'/g/'+GT,SV={'.sv':'timestamp'};
 const fk=x=>String(x).replace(/[.#$\[\]\/]/g,'_');
 let lvStat={t:0,err:'',n:0,sent:0};
-function fbPut(path,obj){return fetch(FBG+'/'+path+'.json',{method:'PUT',body:JSON.stringify(obj)}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);lvStat.sent++}).catch(e=>{lvStat.err='Saatmine ebaõnnestus: '+(e&&e.message||e);$('blv').classList.add('warn')})}
+function fbPut(path,obj){return fetch(FBG+'/'+path+'.json',{method:'PUT',body:JSON.stringify(obj)}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);lvStat.sent++;return true}).catch(e=>{lvStat.err='Saatmine ebaõnnestus: '+(e&&e.message||e);$('blv').classList.add('warn');return false})}
 let lvLastPt=null;
 function lvNative(){try{if(NAT&&NAT.setLive)NAT.setLive(LV.on&&LV.vis!==false&&!LV.locked?FBG:'',LV.name||'',LV.id)}catch(e){}}
 function lvPub(){if(!LV.on||LV.vis===false||!me||LV.locked)return;if(NAT&&NAT.isRunning()&&NAT.setLive)return;const now=Date.now();if(now-lvLast<15000)return;
@@ -640,13 +640,13 @@ setInterval(()=>{fbOpen();hello();if(OWN())lkPub()},30000);document.addEventList
 // tehtud lõikude sünk: sama raja tehtud märked liiguvad kõigi sama koodiga telefonide vahel
 const pkey=(p,id)=>p.sid||p.builtin||id;
 function doneSigOf(p,pid){const d={};for(const q of p.plan)if(p.done[q.o])d[q.s]=Math.max(d[q.s]||0,p.done[q.o]);const x={};for(const q of p.plan)if(p.xt&&p.xt[q.o])x[q.s]=[(p.xtra&&p.xtra[q.o])||0,p.xt[q.o]];const r={};for(const q of p.plan)if(p.rt&&p.rt[q.o])r[q.s]=[rndOf(p,q.o),p.rt[q.o]];return JSON.stringify([pkey(p,pid),p.rs||0,d,p.dz||{},x,r])}
-const lvSigs={};function lvSnapAll(){if(!LV.on||LV.locked)return;for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan)continue;const sig=doneSigOf(p,pid);if(lvSigs[pid]===undefined){lvSigs[pid]=sig;continue}if(lvSigs[pid]===sig)continue;lvSigs[pid]=sig;lvPubDone(sig)}}
-function lvPubDone(sig){const[pk,rs,d,z,x,r]=JSON.parse(sig);fbPut('d/'+fk(pk)+'/'+fk(LV.id),{id:LV.id,n:LV.name||'',pk,t:SV,j:JSON.stringify({pk,rs,d,z,x,r})})}
+const lvSigs={};function lvSnapAll(){if(!LV.on||LV.locked)return;for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan)continue;const sig=doneSigOf(p,pid);if(lvSigs[pid]===undefined){lvSigs[pid]=sig;continue}if(lvSigs[pid]===sig)continue;lvSigs[pid]=sig;lvPubDone(sig).then(ok=>{if(!ok&&lvSigs[pid]===sig)lvSigs[pid]=''})}}
+function lvPubDone(sig,pid){const[pk,rs,d,z,x,r]=JSON.parse(sig);return fbPut('d/'+fk(pk)+'/'+fk(LV.id),{id:LV.id,n:LV.name||'',pk,t:SV,j:JSON.stringify({pk,rs,d,z,x,r})})}
 function doneSig(){const p=PL();if(!p)return'';return doneSigOf(p,st.cur)}
 let lvSig=null,lvSnapT=0,lvPendSig=null,lvPendT=0;
 function lvSnap(force){if(!LV.on||LV.locked)return;const sig=doneSig();if(!sig)return;const now=Date.now();
  if(!force){if(sig===lvSig)return;if(lvPendSig!==sig){lvPendSig=sig;lvPendT=now;return}if(now-lvPendT<1500)return}
- lvSig=sig;lvSnapT=Date.now();lvPubDone(sig)}
+ lvSig=sig;lvSnapT=Date.now();lvPubDone(sig).then(ok=>{if(!ok&&lvSig===sig)lvSig=null})}
 function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];if(!p.done)p.done={};if(!Array.isArray(p.plan))return false;let c=false;
  if((m.rs||0)<(p.rs||0))return false;
  if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};delete p.by;delete p.dz;delete p.xtra;delete p.xt;delete p.rnd;delete p.rt;if(p.obs)p.obs=p.obs.filter(o=>!o.tmp||(+String(o.id).slice(1)||0)>m.rs);c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([])}}
@@ -661,13 +661,17 @@ setInterval(()=>{if(!document.hidden)lvSnap()},1000);
 // raja muudatuste sünk (lõigud, alad, nimed, järjekord, takistused): uuem muudatus võidab, kustutamised liiguvad ka
 const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))|0;return h};
 function ents(p){const E={},S=segStore(p);for(const k in S)E['s:'+k]=S[k];for(const o of (p.obs||[]))E['o:'+o.id]=o;E.meta={name:p.name,plan:p.plan.map(q=>q.dir?{o:q.o,s:q.s,k:q.k,t:q.t||'',dir:q.dir}:{o:q.o,s:q.s,k:q.k,t:q.t||''})};return E}
-function track(p){const E=ents(p),first=!p.eh;let ch=false;if(first){p.eh={};p.eu={};p.gone={}}
+// iga tänav nimekirjas jätab meelde, millal see lisati ja millal kustutati – nii ei too teise telefoni hilisem muudatus kustutatud tänavat tagasi
+const qk=q=>q.o+'|'+q.s;
+function qTrack(p){const cur=p.plan.map(qk);p.qt=p.qt||{};p.qg=p.qg||{};if(!p.qset){p.qset=cur;return}const old=new Set(p.qset),cs=new Set(cur),now=Date.now();
+ for(const k of cur)if(!old.has(k))p.qt[k]=now;for(const k of p.qset)if(!cs.has(k))p.qg[k]=now;p.qset=cur}
+function track(p){qTrack(p);const E=ents(p),first=!p.eh;let ch=false;if(first){p.eh={};p.eu={};p.gone={}}
  for(const k in E){const h=hsh(JSON.stringify(E[k]));if(p.eh[k]!==h){p.eh[k]=h;p.eu[k]=first?0:Date.now();delete p.gone[k];if(!first)ch=true}}
  for(const k in p.eh)if(!(k in E)){delete p.eh[k];delete p.eu[k];p.gone[k]=Date.now();ch=true}
  if(first)save();return ch}
 let lvPlanT={},plDeb=null;
-function lvPubPlan(p,pid,force){if(!LV.on||LV.locked)return;lvPlanT[pid]=Date.now();const body=JSON.stringify({E:ents(p),eu:p.eu,gone:p.gone}),h=hsh(body);const F=st.fbp||(st.fbp={});if(!force&&F[pid]===h)return;F[pid]=h;save();const pk=pkey(p,pid);
- fbPut('p/'+fk(pk)+'/'+fk(LV.id),{id:LV.id,n:LV.name||'',pk,t:SV,j:body})}
+function lvPubPlan(p,pid,force){if(!LV.on||LV.locked)return;lvPlanT[pid]=Date.now();const body=JSON.stringify({E:ents(p),eu:p.eu,gone:p.gone,qt:p.qt||{},qg:p.qg||{}}),h=hsh(body);const F=st.fbp||(st.fbp={});if(!force&&F[pid]===h)return;F[pid]=h;save();const pk=pkey(p,pid);
+ fbPut('p/'+fk(pk)+'/'+fk(LV.id),{id:LV.id,n:LV.name||'',pk,t:SV,j:body}).then(ok=>{if(!ok&&F[pid]===h){delete F[pid];lvPlanT[pid]=Date.now()-10*60e3+15000}})}
 function lvPlanTick(){const p=PL(),pid=st.cur;
  if(p&&!cutP&&!mergeP&&track(p)){save();clearTimeout(plDeb);plDeb=setTimeout(()=>{if(st.plans[pid])lvPubPlan(st.plans[pid],pid)},5000);return}
  if(!LV.on||LV.locked)return;
@@ -685,11 +689,18 @@ function lvMerge(p,pid,R){if(!p.eh)track(p);const S=segStore(p),eu=R.eu||{};let 
  const del=k=>{if(k.startsWith('s:'))delete S[k.slice(2)];else if(k.startsWith('o:'))p.obs=(p.obs||[]).filter(o=>'o:'+o.id!==k)};
  for(const k in (R.gone||{})){const t=R.gone[k];if(k in p.eh){if(t>(p.eu[k]||0)){del(k);delete p.eh[k];delete p.eu[k];p.gone[k]=t;ch=true}}else p.gone[k]=Math.max(p.gone[k]||0,t)}
  for(const k in R.E){const ru=eu[k]||0,has=k in p.eh;if(has?ru>(p.eu[k]||0):!(k in p.gone&&p.gone[k]>=ru)){const v=R.E[k];set(k,v);p.eh[k]=hsh(JSON.stringify(k==='meta'?{name:p.name,plan:p.plan}:v));p.eu[k]=ru;delete p.gone[k];ch=true}}
- if(!ch)return false;
+ if(R.qt||R.qg){const QT=p.qt||(p.qt={}),QG=p.qg||(p.qg={});
+  for(const k in (R.qt||{}))QT[k]=Math.max(QT[k]||0,R.qt[k]);for(const k in (R.qg||{}))QG[k]=Math.max(QG[k]||0,R.qg[k]);
+  const keep=p.plan.filter(q=>!((QG[qk(q)]||0)>(QT[qk(q)]||0))),have=new Set(keep.map(qk)),rp=(R.E&&R.E.meta&&R.E.meta.plan)||[];
+  for(let i=0;i<rp.length;i++){const q=rp[i],k=qk(q);if(have.has(k)||!((QT[k]||0)>0&&(QT[k]||0)>(QG[k]||0)))continue;
+   let at=keep.length;for(let j=i-1;j>=0;j--){const x=keep.findIndex(z=>qk(z)===qk(rp[j]));if(x>=0){at=x+1;break}}keep.splice(at,0,Object.assign({},q));have.add(k)}
+  if(keep.length!==p.plan.length||keep.some((q,i)=>qk(q)!==qk(p.plan[i]))){p.plan=keep;ch=true}}
+ if(!ch){if(p.qset)p.qset=p.plan.map(qk);return false}
  const all=p.builtin?Object.assign({},BUILTIN[p.builtin].segs,p.extra||{}):(p.segs||{});
  p.plan=p.plan.filter(q=>all[q.s]);const used=new Set(p.plan.map(q=>String(q.s)));let mo=Math.max(0,...p.plan.map(q=>q.o));
  for(const k in S)if(!used.has(String(k))&&!(p.builtin&&BUILTIN[p.builtin].segs[k])&&!S[k].off&&!S[k].hide)p.plan.push({o:++mo,s:k,k:1,t:''});
  p.done={};for(const q of p.plan)if(bySeg[q.s])p.done[q.o]=Math.min(bySeg[q.s],q.k);
+ p.qset=p.plan.map(qk);
  if(pid===st.cur){if(sel&&!p.plan.includes(sel))sel=null;eSnap=null;showEund();buildSamp();render()}
  save();return true}
 const toastEl=document.createElement('div');toastEl.className='toast';document.body.appendChild(toastEl);let toastT=null;
