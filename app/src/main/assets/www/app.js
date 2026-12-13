@@ -309,8 +309,8 @@ async function keepAwake(){try{if('wakeLock'in navigator&&document.visibilitySta
 document.addEventListener('visibilitychange',()=>{if(watch!==null&&document.visibilityState==='visible')keepAwake()});
 const NAT=window.Native||null;let poll=null;
 function pump(){if(!NAT)return;let arr=[];try{arr=JSON.parse(NAT.take())}catch(e){}arr.forEach((p,i)=>onPos({coords:{latitude:p[0],longitude:p[1],accuracy:p[2]},timestamp:p[3]},i===arr.length-1))}
-window.nativeGps=s=>{if(s==='on'){watch='native';setTimeout(updPin);$('gps').textContent='GPS: otsin…';if(!poll)poll=setInterval(pump,1000)}
- else if(s==='off'){pump();clearInterval(poll);poll=null;watch=null;setTimeout(updPin);$('gps').textContent='GPS: väljas'}
+window.nativeGps=s=>{if(s==='on'){watch='native';setTimeout(updPin);$('gps').textContent='GPS: otsin…';if(!poll)poll=setInterval(pump,1000);try{NAT.keepScreen(true)}catch(e){}}
+ else if(s==='off'){pump();clearInterval(poll);poll=null;watch=null;setTimeout(updPin);$('gps').textContent='GPS: väljas';try{NAT.keepScreen(false)}catch(e){}}
  else if(s==='denied'){$('gps').textContent='Asukoha luba puudub – luba see telefoni seadetes'}};
 window.nativeResume=()=>{pump();render()};
 function gpsOn(){if(NAT){NAT.start();return}if(!('geolocation'in navigator)){$('gps').textContent='GPS pole saadaval';return}
