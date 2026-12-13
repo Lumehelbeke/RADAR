@@ -327,7 +327,7 @@ map.on('dragstart',()=>{follow=false;$('bf').classList.remove('on')});
 $('ba').onclick=()=>{follow=false;$('bf').classList.remove('on');PL()&&plan().length?fitPlan():(st.trk.length?map.fitBounds(trkLine.getBounds(),{padding:[20,20]}):fitPlan())};
 // Takistuse hoiatus: pulseeriv punane kuma ekraani äärtes
 const obG=document.createElement('div');obG.className='obglow';obG.innerHTML='<span></span>';document.body.appendChild(obG);let obGT=null;
-function allObs(){const r=[];for(const k in st.plans){const q=st.plans[k];if(q&&!q.gone)for(const o of (q.obs||[]))r.push(o)}for(const o of (st.freeObs||[]))r.push(o);return r}
+function allObs(){const r=[];for(const k in st.plans){const q=st.plans[k];if(q)for(const o of (q.obs||[]))if(o&&o.la!=null)r.push(o)}for(const o of (st.freeObs||[]))r.push(o);return r}
 function obWarn(la,lo){const[x,y]=m(la,lo);let best=null,bd=1e9;
  for(const o of allObs()){if(o.la==null)continue;const[ox,oy]=m(o.la,o.lo),d=Math.hypot(ox-x,oy-y);if(d>25)continue;
   if(d>8&&heading!=null){let a=Math.atan2(ox-x,oy-y)*180/Math.PI-heading;a=((a+540)%360)-180;if(Math.abs(a)>75)continue}
