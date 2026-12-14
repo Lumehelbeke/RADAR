@@ -403,15 +403,35 @@ function gpxOf(s){const x=v=>esc(v);const name=`Lumelükkamine ${fdt(s.start)}`;
  sObs(s).map(o=>`<wpt lat="${o.la}" lon="${o.lo}"><name>${x((TY[o.t]||['Takistus'])[0]+(o.tn?' – '+o.tn:''))}</name><desc>${x(o.n||'')}</desc></wpt>`).join('')+
  s.ev.map(ev=>{const c=ev[6]||null;return c?`<wpt lat="${c[0]}" lon="${c[1]}"><time>${iso(ev[0])}</time><name>${x(ev[2]+' '+ev[3]+'. läbimine')}</name></wpt>`:''}).join('')+
  `<trk><name>${x(name)}</name><trkseg>${s.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]*1000).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`}
+// kaardifail: avaneb igas telefonis/arvutis brauseris, midagi pole vaja paigaldada
+function htmlOf(s){const r5=v=>Math.round(v*1e5)/1e5,names=new Set([s.plan,...s.ev.map(e=>e[5])].filter(Boolean)),L=[];
+ for(const id in st.plans){const p=st.plans[id];if(!p||!names.has(p.name)||!p.plan)continue;const S=sgOf(p),hit=new Set(s.ev.filter(e=>e[5]===p.name).map(e=>e[1]));
+  for(const q of p.plan){const sg=S[q.s];if(!sg||!sg.g||sg.g.length<2)continue;L.push([hit.has(q.o)?1:0,sg.n||'',sg.g.map(c=>[r5(c[0]),r5(c[1])]),sg.a?1:0])}}
+ const D={t:`Lumelükkamine ${fdt(s.start)}`,sub:`${s.plan||''} · ${ftm(s.start)}–${ftm(s.end)} · ${dur(s.end-s.start)} · ${km(s.pts).toFixed(1)} km · ${s.ev.length} läbimist`,
+  trk:s.pts.map(c=>[r5(c[0]),r5(c[1])]),L,ev:s.ev.map(e=>[new Date(e[0]).toLocaleTimeString('et-EE',{hour:'2-digit',minute:'2-digit'}),e[2],e[3],e[4],e[6]||null]),
+  ob:sObs(s).map(o=>[o.la,o.lo,(TY[o.t]||['Takistus'])[0]+(o.n?' – '+o.n:'')+(o.tmp?' (ajutine)':'')])};
+ const J=JSON.stringify(D).replace(/</g,'\\x3c');
+ return `<!DOCTYPE html><html lang="et"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(D.t)}</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>
+<style>body{margin:0;font:15px/1.4 system-ui,sans-serif;color:#13213a}header{background:#13213a;color:#fff;padding:10px 14px}h1{margin:0;font-size:20px}header p{margin:2px 0 0;opacity:.85;font-size:14px}#m{height:65vh}.lg{display:flex;gap:14px;flex-wrap:wrap;padding:8px 14px;font-size:14px}.lg b{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:5px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 14px;border-bottom:1px solid #e3e8ee;text-align:left}th{background:#eef2f6}</style></head><body>
+<header><h1>${esc(D.t)}</h1><p>${esc(D.sub)}</p></header><div id="m"></div>
+<div class="lg"><span><b style="background:#1f9d55"></b>läbitud tänav</span><span><b style="background:#9aa5b1"></b>läbimata</span><span><b style="background:#2563eb"></b>sõidetud teekond</span><span><b style="background:#d1352b;width:10px;height:10px;border-radius:50%"></b>takistus</span></div>
+<table><tr><th>Kell</th><th>Tänav</th><th>Läbimine</th></tr>${D.ev.map(e=>`<tr><td>${esc(e[0])}</td><td>${esc(e[1])}</td><td>${esc(String(e[2]))}. läbimine${e[3]?' · '+esc(e[3]):''}</td></tr>`).join('')}</table>
+<script>const D=${J};const m=L.map('m');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);const all=[];
+for(const[h,n,g,a]of D.L){const o={color:h?'#1f9d55':'#9aa5b1',weight:h?6:4,opacity:h?.9:.6};(a?L.polygon(g,{...o,fillOpacity:.25}):L.polyline(g,o)).bindTooltip(n).addTo(m);all.push(...g)}
+if(D.trk.length>1){L.polyline(D.trk,{color:'#2563eb',weight:3,opacity:.8}).addTo(m);all.push(...D.trk)}
+for(const[la,lo,t]of D.ob)L.circleMarker([la,lo],{radius:7,color:'#fff',weight:2,fillColor:'#d1352b',fillOpacity:1}).bindTooltip(t).addTo(m);
+for(const e of D.ev)if(e[4])L.circleMarker(e[4],{radius:4,color:'#1f9d55',fillOpacity:1}).bindTooltip(e[0]+' '+e[1]+' – '+e[2]+'. läbimine').addTo(m);
+const pts=D.trk.length>1?D.trk:all;if(pts.length)m.fitBounds(L.latLngBounds(pts),{padding:[20,20]});else m.setView([59.43,24.55],13)<\/script></body></html>`}
 function csvOf(s){const rows=[['Kuupäev',new Date(s.start).toLocaleDateString('et-EE')],['Rada',s.plan||''],['Algus',ftm(s.start)],['Lõpp',ftm(s.end)],['Kestus',dur(s.end-s.start)],['Sõidetud km',km(s.pts).toFixed(2)],['Läbimisi',s.ev.length],[],['Kellaaeg','Tänav','Läbimine','Kuidas']];
  for(const ev of s.ev)rows.push([new Date(ev[0]).toLocaleTimeString('et-EE'),ev[2],ev[3],ev[4]]);
  const ob=sObs(s);if(ob.length){rows.push([],['Takistused'],['Tüüp','Märkus','Lähim tänav','Ajutine','Märgitud','Kaart']);
   for(const o of ob){const t=+String(o.id).slice(1);rows.push([(TY[o.t]||['Takistus'])[0],o.n||'',o.tn||nearSeg(o),o.tmp?'jah':'ei',t?new Date(t).toLocaleString('et-EE'):'',`https://www.openstreetmap.org/?mlat=${o.la}&mlon=${o.lo}#map=19/${o.la}/${o.lo}`])}}
  return '﻿'+rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(';')).join('\r\n')}
 async function sendSess(s){const d=new Date(s.start),tag=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
- const n1=`lumelykkamine_${tag}.gpx`,n2=`lumelykkamine_${tag}.csv`,title=`Lumelükkamine ${fdt(s.start)}: ${dur(s.end-s.start)}, ${km(s.pts).toFixed(1)} km, ${s.ev.length} läbimist`;
- if(NAT){NAT.share(JSON.stringify([{name:n1,content:gpxOf(s)},{name:n2,content:csvOf(s)}]),title);return}
- const f1=new File([gpxOf(s)],n1,{type:'application/gpx+xml'}),f2=new File([csvOf(s)],n2,{type:'text/csv'});
+ const n1=`lumelykkamine_${tag}_kaart.html`,n2=`lumelykkamine_${tag}.csv`,title=`Lumelükkamine ${fdt(s.start)}: ${dur(s.end-s.start)}, ${km(s.pts).toFixed(1)} km, ${s.ev.length} läbimist`;
+ if(NAT){NAT.share(JSON.stringify([{name:n1,content:htmlOf(s)},{name:n2,content:csvOf(s)}]),title);return}
+ const f1=new File([htmlOf(s)],n1,{type:'text/html'}),f2=new File([csvOf(s)],n2,{type:'text/csv'});
  try{if(navigator.canShare&&navigator.canShare({files:[f1,f2]})){await navigator.share({files:[f1,f2],title,text:title});return}}catch(e){if(e.name==='AbortError')return}
  for(const f of [f1,f2]){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);await new Promise(r=>setTimeout(r,400))}}
 // ---------- tänava otsing ----------
