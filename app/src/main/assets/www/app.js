@@ -51,14 +51,24 @@ const sizeTxt=sg=>sg.a?`${sg.l} m²`:`${sg.l} m`;
 let samp={};
 // läbimise edenemine jääb meelde 4 tundi (ka kui vahepeal mujale sõidad, rada muutub või rakendus suletakse)
 const HIT_KEEP=4*3600e3;const hitKey=id=>st.cur+'|'+id;
+// iga punkti kohta loetakse, mitu korda sellest on eraldi üle sõidetud – nii loetakse ka pooleks tehtud ja vahepeal katkestatud tänava läbimised
+function hLoad(sp,h,now){if(h&&h.n===sp.pts.length&&now-h.t<HIT_KEEP){sp.t=h.t;sp.cr=h.cr||0;sp.c={};if(h.c)for(const[k,n,lt,d]of h.c)sp.c[k]=[n,lt,d||0];else if(h.k)for(const k of h.k)sp.c[k]=[1,h.t]}}
+function hSave(sp){return {n:sp.pts.length,t:sp.t,cr:sp.cr||0,c:Object.keys(sp.c).map(k=>[+k,sp.c[k][0],sp.c[k][1],sp.c[k][2]||0])}}
+function hClr(sp){sp.c={};sp.cr=0}
+// uus ülesõit loetakse, kui punktist oli vahepeal eemal või sõidad sealt nüüd vastassuunas (tupiku lõpus ümberpööramine)
+function hHit(sp,x,y,now,dx,dy){if(sp.t&&now-sp.t>HIT_KEEP)hClr(sp);const rad=sp.area?6:18,mv=Math.hypot(dx||0,dy||0);let ch=false;
+ sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad){let dir=0;if(!sp.area&&mv>=3){const a=sp.pts[Math.min(k+1,sp.pts.length-1)],b=sp.pts[Math.max(k-1,0)],tx=a[0]-b[0],ty=a[1]-b[1],tl=Math.hypot(tx,ty);if(tl>0){const c=(dx*tx+dy*ty)/(mv*tl);if(Math.abs(c)>0.5)dir=c>0?1:-1}}
+  const e=sp.c[k];if(!e){sp.c[k]=[1,now,dir];ch=true}else{if(now-e[1]>8000||(dir&&e[2]&&dir!==e[2])){e[0]++;ch=true}e[1]=now;if(dir)e[2]=dir}sp.t=now}});return ch}
+function hCov(sp,n){let c=0;for(const k in sp.c)if(sp.c[k][0]>=n)c++;return sp.pts.length?c/sp.pts.length:0}
+function hPass(sp,max){let j=0;for(let n=1;n<=max;n++){if(hCov(sp,n)>=0.8)j=n;else break}return j}
 function buildSamp(){buildSamp0();if(!st.hits)st.hits={};const now=Date.now();
- for(const id in samp){const h=st.hits[hitKey(id)],sp=samp[id];if(h&&h.n===sp.pts.length&&now-h.t<HIT_KEEP){sp.hit=new Set(h.k);sp.t=h.t}}}
-function saveHits(id){const sp=samp[id];if(!st.hits)st.hits={};if(sp&&sp.hit.size)st.hits[hitKey(id)]={n:sp.pts.length,t:sp.t,k:[...sp.hit]};else delete st.hits[hitKey(id)]}
+ for(const id in samp)hLoad(samp[id],st.hits[hitKey(id)],now)}
+function saveHits(id){const sp=samp[id];if(!st.hits)st.hits={};if(sp&&Object.keys(sp.c).length)st.hits[hitKey(id)]=hSave(sp);else delete st.hits[hitKey(id)]}
 function buildSamp0(){samp=sampOf(SG());oSamp={}}
 let oSamp={};
 function sampOf(S){const samp={};for(const id in S){if(!S[id].g.length)continue;const g=S[id].g.map(p=>m(p[0],p[1])),out=[];
  if(S[id].a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of g){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
-  const sp=Math.max(4,Math.sqrt(areaOf(S[id].g)/1500));for(let x=x0+sp/2;x<x1;x+=sp)for(let y=y0+sp/2;y<y1;y+=sp)if(inPoly(g,x,y))out.push([x,y]);if(!out.length)out.push(m(...cenOf(S[id].g)));samp[id]={pts:out,hit:new Set(),area:1};continue}for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}if(g.length)out.push(g[g.length-1]);samp[id]={pts:out,hit:new Set()}}return samp}
+  const sp=Math.max(4,Math.sqrt(areaOf(S[id].g)/1500));for(let x=x0+sp/2;x<x1;x+=sp)for(let y=y0+sp/2;y<y1;y+=sp)if(inPoly(g,x,y))out.push([x,y]);if(!out.length)out.push(m(...cenOf(S[id].g)));samp[id]={pts:out,c:{},cr:0,area:1};continue}for(let i=0;i<g.length-1;i++){const[a,b]=[g[i],g[i+1]],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/10));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}if(g.length)out.push(g[g.length-1]);samp[id]={pts:out,c:{},cr:0}}return samp}
 const sgOf=p=>p.builtin?Object.assign({},BUILTIN[p.builtin].segs,p.extra||{}):(p.segs||{});
 function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(p=>m(p[0],p[1]));const keep=new Array(pts.length).fill(false);keep[0]=keep[pts.length-1]=true;const stack=[[0,pts.length-1]];
  while(stack.length){const[a,b]=stack.pop();let mx=0,mi=-1;const[ax,ay]=P[a],[bx,by]=P[b],L=Math.hypot(bx-ax,by-ay)||1;
@@ -203,7 +213,7 @@ function card(){if(sel)selOff=null;const el=$('now');const S=segsAll();
   $('plus').onclick=()=>mark(p,cnt(p)+1);$('fin').onclick=()=>mark(p,p.k);$('nx').onclick=()=>{const c0=sel||nextP();sel=null;advance(c0);save();render()};
   $('pfind')&&($('pfind').onclick=async()=>{$('pmsg').textContent='Otsin…';const r=await findPending(p);$('pmsg').textContent=r});
   $('pdraw').onclick=()=>startDraw(K==='ala',p.s);return}
- const i=plan().indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=sp?Math.round(sp.hit.size/sp.pts.length*100):0,drv=false;el.classList.toggle('drive',drv);
+ const i=plan().indexOf(p),c=cnt(p),ok=c>=p.k,sp=samp[p.s],cv=sp?Math.round(hCov(sp,(sp.cr||0)+1)*100):0,drv=false;el.classList.toggle('drive',drv);
  el.innerHTML=`<div class="ord">${sel&&sel!==nextP()?'Valitud':'Järgmine'} · ${i+1}/${plan().length} · ${sizeTxt(sg)}</div><h2>${esc(sg.n)}</h2>${p.t?`<p>${esc(p.t)}</p>`:''}
  <div class="dots${ok?' ok':''}">${Array.from({length:p.k},(_,j)=>`<i class="${j<c?'f':''}"></i>`).join('')}<span style="margin-left:6px">${rndOf(PL(),p.o)>1?rndOf(PL(),p.o)+'. ring: ':''}${c}/${p.k} läbimist</span></div>
  ${ok?'':`<div class="cov" title="Praeguse läbimise kaetus"><i style="width:${cv}%"></i></div>${sg.a?`<p style="margin:-6px 0 10px">Alast kaetud ${cv}% (80% = läbimine)</p>`:''}`}
@@ -229,9 +239,9 @@ function logEv(p,how,t){if(st.sess){const sg=segsAll()[p.s],r=rndOf(PL(),p.o);st
 function cheer(){}
 function addX(p,how,t){const P=PL();editSnap('märge');(P.xtra||(P.xtra={}))[p.o]=(P.xtra[p.o]||0)+1;(P.xt||(P.xt={}))[p.o]=Date.now();if(st.sess){const sg=segsAll()[p.s];st.sess.ev.push([t||Date.now(),p.o,sg?sg.n:'?',(P.done[p.o]||0)+'+'+P.xtra[p.o],how+' (lisaläbimine)',P.name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}save();render();toast('Lisaläbimine: '+((segsAll()[p.s]||{}).n||'')+' (+'+P.xtra[p.o]+')')}
 function rndOf(P,o){return (P.rnd&&P.rnd[o])||1}
-function newRound(p,quiet){const P=PL();editSnap('uus ring');const was=P.done[p.o]||0;(P.rnd||(P.rnd={}))[p.o]=rndOf(P,p.o)+1;(P.rt||(P.rt={}))[p.o]=Date.now();P.done[p.o]=0;noteDec(P,{[p.o]:was});if(P.xtra&&P.xtra[p.o]){delete P.xtra[p.o];(P.xt||(P.xt={}))[p.o]=Date.now()}if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}if(!quiet){P.cur=p.o;sel=p}save();render();toast(((segsAll()[p.s]||{}).n||'')+': '+P.rnd[p.o]+'. ring')}
+function newRound(p,quiet){const P=PL();editSnap('uus ring');const was=P.done[p.o]||0;(P.rnd||(P.rnd={}))[p.o]=rndOf(P,p.o)+1;(P.rt||(P.rt={}))[p.o]=Date.now();P.done[p.o]=0;noteDec(P,{[p.o]:was});if(P.xtra&&P.xtra[p.o]){delete P.xtra[p.o];(P.xt||(P.xt={}))[p.o]=Date.now()}if(samp[p.s]){hClr(samp[p.s]);saveHits(p.s)}if(!quiet){P.cur=p.o;sel=p}save();render();toast(((segsAll()[p.s]||{}).n||'')+': '+P.rnd[p.o]+'. ring')}
 function noteDec(P,before){for(const q of P.plan){const n=P.done[q.o]||0;if(n<(before[q.o]||0)){if(P.xtra&&P.xtra[q.o]){delete P.xtra[q.o];(P.xt||(P.xt={}))[q.o]=Date.now()}(P.dz||(P.dz={}))[q.s]=[n,Date.now()];if(!n&&P.by)delete P.by[q.o]}}}
-function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.max(0,Math.min(v,p.k));if(PL().done[p.o]<was)noteDec(PL(),{[p.o]:was});else if(PL().by)delete PL().by[p.o];if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){samp[p.s].hit.clear();saveHits(p.s)}
+function mark(p,v){const was=PL().done[p.o]||0;editSnap('märge');PL().done[p.o]=Math.max(0,Math.min(v,p.k));if(PL().done[p.o]<was)noteDec(PL(),{[p.o]:was});else if(PL().by)delete PL().by[p.o];if(PL().done[p.o]>was)logEv(p,'käsitsi');if(samp[p.s]){hClr(samp[p.s]);saveHits(p.s)}
  if(PL().done[p.o]>=p.k){if(was<p.k)cheer(p);const cur=nextP();sel=null;if(!cur||cur===p||PL().cur===p.o)advance(p);const nx=nextP();if(nx&&st.sess)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}save();render()}
 function list(){const ol=$('list');ol.classList.toggle('editing',editing);const S=segsAll();
  ol.innerHTML=plan().map((p,i)=>{const sg=S[p.s]||{n:'?',l:0};return`<li class="${stat(p)}${PL().by&&PL().by[p.o]&&stat(p)==='done'?' oth':''}${(sel||nextP())===p?' sel':''}" data-i="${i}"><span class="n">${i+1}</span><span class="sw"></span>
@@ -244,7 +254,7 @@ const dbar=document.createElement('div');dbar.className='dbar';dbar.style.displa
 function drvBar(){const on=!!st.sess&&!!PL()&&!drawing&&!cutP&&!mergeP;const was=document.body.classList.contains('driving');document.body.classList.toggle('driving',on);if(was!==on)setTimeout(()=>{try{map.invalidateSize()}catch(e){}},50);
  if(!on){dbar.style.display='none';return}dbar.style.display='';const p=sel||nextP();
  if(!p){dbar.innerHTML='<div class="dt"><b>✅ Kõik tehtud</b></div>';return}
- const sg=segsAll()[p.s];if(!sg){dbar.innerHTML='';return}const c=cnt(p),sp=samp[p.s],cv=sp&&sp.pts.length?Math.round(sp.hit.size/sp.pts.length*100):0;
+ const sg=segsAll()[p.s];if(!sg){dbar.innerHTML='';return}const c=cnt(p),sp=samp[p.s],cv=sp&&sp.pts.length?Math.round(hCov(sp,(sp.cr||0)+1)*100):0;
  dbar.innerHTML=`<div class="dt"><b>${esc(sg.n)}</b><span>${c}/${p.k}×</span></div><div class="drv" id="drv">${sg.pend?'<span class="dk">📍 asukoht märkimata</span>':navTxt(p,sg)}</div>${sg.pend||c>=p.k?'':`<div class="cov"><i style="width:${cv}%"></i></div>`}
  <div class="dbtn"><button id="dfin" class="g">Tehtud</button><button id="dplus">+1</button><button id="dnx">Järgmine</button><button id="dob">⚠</button>${eSnap&&eSnap.id===st.cur?'<button id="dun">↶</button>':''}</div>`;
  $('dfin').onclick=()=>mark(p,p.k);$('dplus').onclick=()=>mark(p,cnt(p)+1);$('dnx').onclick=()=>{const c0=sel||nextP();sel=null;advance(c0);save();render()};
@@ -272,7 +282,7 @@ $('mn').onclick=()=>{const n=nextP();if(!n||plan()[mvI]===n){moveTo(mvI);return}
 $('mcan').onclick=()=>$('mdlg').classList.remove('on');$('mok').onclick=()=>{const v=parseInt($('mnum').value,10);if(v)moveTo(v-1)};
 let yes=null;function ask(t,mm,f){$('dt').textContent=t;$('dm').textContent=mm;yes=f;$('dy').style.display=f?'':'none';$('dlg').classList.add('on')}
 $('dn').onclick=()=>$('dlg').classList.remove('on');$('dy').onclick=()=>{$('dlg').classList.remove('on');yes&&yes()};
-function newSnow(){const p=PL();p.done={};delete p.by;p.rs=Date.now();delete p.cur;st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)samp[k].hit.clear();p.obs=p.obs.filter(o=>!o.tmp);delete p.dz;delete p.xtra;delete p.xt;delete p.rnd;delete p.rt;undo=null;sel=null;eSnap=null;showEund();save();render()}
+function newSnow(){const p=PL();p.done={};delete p.by;p.rs=Date.now();delete p.cur;st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)hClr(samp[k]);p.obs=p.obs.filter(o=>!o.tmp);delete p.dz;delete p.xtra;delete p.xt;delete p.rnd;delete p.rt;undo=null;sel=null;eSnap=null;showEund();save();render()}
 $('reset').onclick=()=>ask('Uus lumesadu?','Selle raja lõigud märgitakse tegemata ja sõidujälg kustutatakse. Järjekord ja püsivad takistused jäävad alles.',newSnow);
 $('trc').onclick=()=>ask('Kustuta sõidujälg?','Sinine joon kaardilt kustutatakse. Läbimised ja tööpäevik jäävad alles.',()=>{st.trk=[];trkLine.setLatLngs([]);save()});
 $('auto').checked=st.auto!==false;$('auto').onchange=e=>{st.auto=e.target.checked;save()};
@@ -348,30 +358,29 @@ function onPos(pos,live=true){const{latitude:la,longitude:lo,accuracy:a}=pos.coo
  if(spd!=null&&spd>30/3.6){if(live)$('gps').textContent=`Läbisõit ${Math.round(spd*3.6)} km/h – ei loeta`;return}
  if(st.auto!==false&&PL())detect(x,y,pos.timestamp)}
 let spdP=null;
-function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date.now();try{detectOther(x,y,now)}catch(e){}
+let detP=null;
+function detect(x,y,now){let changed=false,credited=null,onIt=null;now=now||Date.now();let dx=0,dy=0;if(detP&&now-detP[2]<15000){dx=x-detP[0];dy=y-detP[1]}if(!detP||Math.hypot(dx,dy)>=3||now-detP[2]>=15000)detP=[x,y,now];else{dx=0;dy=0}try{detectOther(x,y,now,dx,dy)}catch(e){}
  for(const id in samp){const sp=samp[id];let ps=plan().filter(p=>String(p.s)===id&&stat(p)!=='done'),xp=null;if(!ps.length)continue;
-  if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;
-  let ch1=false;sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;changed=true;ch1=true}});
-  if(xp){if(sp.hit.size/sp.pts.length>=0.8){sp.hit.clear();saveHits(id);const ev=(st.sess&&st.sess.ev)||[];let lt=0;for(const e of ev)if(e[1]===xp.o&&e[5]===PL().name)lt=Math.max(lt,e[0]);if(now-lt>15*60e3)addX(xp,'GPS',now)}else if(ch1)saveHits(id);continue}
-  if(sp.hit.size/sp.pts.length>=0.8){const p=ps[0];editSnap('läbimine');PL().done[p.o]=(PL().done[p.o]||0)+1;if(PL().by)delete PL().by[p.o];logEv(p,'GPS',now);sp.hit.clear();credited=p;ch1=true}
-  else if(ch1&&sp.hit.size>=4&&sp.hit.size/sp.pts.length>=0.25)onIt=ps[0];
+  let ch1=hHit(sp,x,y,now,dx,dy);if(ch1)changed=true;const p=ps[0],tg=hPass(sp,p.k);
+  if(tg>(sp.cr||0)){editSnap('läbimine');for(let j=(sp.cr||0);j<tg&&(PL().done[p.o]||0)<p.k;j++){PL().done[p.o]=(PL().done[p.o]||0)+1;logEv(p,'GPS',now)}sp.cr=tg;if(PL().by)delete PL().by[p.o];credited=p;ch1=true}
+  else if(ch1&&hCov(sp,(sp.cr||0)+1)>=0.25&&Object.keys(sp.c).length>=4)onIt=p;
   if(ch1){saveHits(id);save()}}
  // kui sõidad juba teisel tegemata lõigul, saab see praeguseks
  if(!credited&&onIt&&PL().cur!==onIt.o&&nextP()!==onIt&&!sel){PL().cur=onIt.o;save();render()}
  if(credited){if(stat(credited)==='done'){cheer(credited);if(sel===credited)sel=null;if(PL().cur===credited.o||nextP()===credited)advance(credited);const nx=nextP();if(nx)toast('Järgmine: '+((segsAll()[nx.s]||{}).n||''))}else PL().cur=credited.o;save();render();const sg=segsAll()[credited.s];$('gps').textContent=`+1 läbimine: ${sg?sg.n:''}`}
  else if(changed){const n2=Date.now();if(!lastT||n2-lastT>3000){lastT=n2;card()}}}
 // teiste radade lõigud: kui sõidad mõne muu raja tänaval (nt lähed kolleegile appi), loetakse läbimine sellele rajale
-function detectOther(x,y,now){const done=[];
+function detectOther(x,y,now,dx,dy){const done=[];
  for(const pid in st.plans){if(pid===st.cur)continue;const p=st.plans[pid];if(!p.plan||!p.plan.length)continue;
   let os=oSamp[pid];if(!os){const S=sgOf(p);os=oSamp[pid]={s:sampOf(S),bb:null};let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const id in os.s)for(const q of os.s[id].pts){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}os.bb=[x0-60,y0-60,x1+60,y1+60];
-   for(const id in os.s){const h=st.hits&&st.hits[pid+'|'+id],sp=os.s[id];if(h&&h.n===sp.pts.length&&now-h.t<HIT_KEEP){sp.hit=new Set(h.k);sp.t=h.t}}}
+   for(const id in os.s)hLoad(os.s[id],st.hits&&st.hits[pid+'|'+id],now)}
   if(x<os.bb[0]||x>os.bb[2]||y<os.bb[1]||y>os.bb[3])continue;
   for(const id in os.s){const sp=os.s[id],ps=p.plan.filter(q=>String(q.s)===id&&(p.done[q.o]||0)<q.k);if(!ps.length)continue;
-   if(sp.t&&now-sp.t>HIT_KEEP)sp.hit.clear();const rad=sp.area?6:18;let ch=false;
-   sp.pts.forEach((q,k)=>{if(Math.hypot(q[0]-x,q[1]-y)<rad&&!sp.hit.has(k)){sp.hit.add(k);sp.t=now;ch=true}});if(!ch)continue;
-   if(sp.hit.size/sp.pts.length>=0.8){const q=ps[0];p.done[q.o]=(p.done[q.o]||0)+1;if(p.by)delete p.by[q.o];sp.hit.clear();const sg=sgOf(p)[q.s];done.push(`${sg?sg.n:'?'} (${p.name})`);
-    if(st.sess)st.sess.ev.push([now,q.o,sg?sg.n:'?',p.done[q.o],'GPS'+(p.rnd&&p.rnd[q.o]>1?' ('+p.rnd[q.o]+'. ring)':''),p.name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}
-   if(!st.hits)st.hits={};if(sp.hit.size)st.hits[pid+'|'+id]={n:sp.pts.length,t:sp.t,k:[...sp.hit]};else delete st.hits[pid+'|'+id]}}
+   if(!hHit(sp,x,y,now,dx,dy))continue;const q=ps[0],tg=hPass(sp,q.k);
+   if(tg>(sp.cr||0)){const sg=sgOf(p)[q.s];for(let j=(sp.cr||0);j<tg&&(p.done[q.o]||0)<q.k;j++){p.done[q.o]=(p.done[q.o]||0)+1;
+     if(st.sess)st.sess.ev.push([now,q.o,sg?sg.n:'?',p.done[q.o],'GPS'+(p.rnd&&p.rnd[q.o]>1?' ('+p.rnd[q.o]+'. ring)':''),p.name,sg?sg.g[Math.floor(sg.g.length/2)]:null])}
+    sp.cr=tg;if(p.by)delete p.by[q.o];done.push(`${sg?sg.n:'?'} (${p.name})`)}
+   if(!st.hits)st.hits={};if(Object.keys(sp.c).length)st.hits[pid+'|'+id]=hSave(sp);else delete st.hits[pid+'|'+id]}}
  if(done.length){save();toast('+1 läbimine: '+done.join(', '));try{lvSnapAll()}catch(e){}}}
 // ---------- töö ja tööpäevik ----------
 const dur=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60;return`${h}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
@@ -477,7 +486,7 @@ let eSnap=null;const eund=document.createElement('button');eund.className='eund'
 function editSnap(label){const p=PL();eSnap={id:st.cur,label,d:JSON.stringify({rnd:p.rnd||null,xtra:p.xtra||null,plan:p.plan,done:p.done,segs:p.segs||null,extra:p.extra||null,cur:p.cur})};showEund()}
 function showEund(){eund.style.display=eSnap&&eSnap.id===st.cur?'':'none';if(eSnap)eund.textContent='↶ Võta tagasi: '+eSnap.label}
 eund.onclick=()=>{if(!eSnap)return;const p=st.plans[eSnap.id],d=JSON.parse(eSnap.d);const bf=Object.assign({},p.done);p.plan=d.plan;p.done=d.done;noteDec(p,bf);if(d.xtra)p.xtra=d.xtra;else delete p.xtra;if(d.rnd)p.rnd=d.rnd;else delete p.rnd;p.cur=d.cur;if(d.segs)p.segs=d.segs;else delete p.segs;if(d.extra)p.extra=d.extra;else delete p.extra;
- eSnap=null;showEund();$('kdlg').classList.remove('on');drawLayer.clearLayers();stopCut();sel=null;buildSamp();for(const k in samp)samp[k].hit.clear();save();render()};
+ eSnap=null;showEund();$('kdlg').classList.remove('on');drawLayer.clearLayers();stopCut();sel=null;buildSamp();for(const k in samp)hClr(samp[k]);save();render()};
 showEund();
 // kahe lõigu liitmine
 let mergeP=null;
@@ -665,7 +674,7 @@ function lvSnap(force){if(!LV.on||LV.locked)return;const sig=doneSig();if(!sig)r
  lvSig=sig;lvSnapT=Date.now();lvPubDone(sig).then(ok=>{if(!ok&&lvSig===sig)lvSig=null})}
 function lvApply(m){const id=Object.keys(st.plans).find(k=>pkey(st.plans[k],k)===m.pk);if(!id)return false;const p=st.plans[id];if(!p.done)p.done={};if(!Array.isArray(p.plan))return false;let c=false;
  if((m.rs||0)<(p.rs||0))return false;
- if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};delete p.by;delete p.dz;delete p.xtra;delete p.xt;delete p.rnd;delete p.rt;if(p.obs)p.obs=p.obs.filter(o=>!o.tmp||(+String(o.id).slice(1)||0)>m.rs);c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([])}}
+ if((m.rs||0)>(p.rs||0)){p.rs=m.rs;p.done={};delete p.by;delete p.dz;delete p.xtra;delete p.xt;delete p.rnd;delete p.rt;if(p.obs)p.obs=p.obs.filter(o=>!o.tmp||(+String(o.id).slice(1)||0)>m.rs);c=true;if(id===st.cur){st.trk=[];st.hits={};trkLine.setLatLngs([]);for(const k in samp)hClr(samp[k])}else for(const k in st.hits||{})if(k.startsWith(id+'|'))delete st.hits[k];delete oSamp[id]}
  for(const q of p.plan){const r=m.r&&m.r[q.s];if(Array.isArray(r)&&r[1]>((p.rt&&p.rt[q.o])||0)){(p.rt||(p.rt={}))[q.o]=r[1];if(rndOf(p,q.o)!==r[0]){(p.rnd||(p.rnd={}))[q.o]=r[0];c=true}}}
  const Z=p.dz||(p.dz={}),mz=m.z||{};
  for(const s in mz){const r=mz[s];if(!Z[s]||r[1]>Z[s][1]){Z[s]=r;for(const q of p.plan)if(String(q.s)===s&&(p.done[q.o]||0)>r[0]){p.done[q.o]=r[0];if(!r[0]&&p.by)delete p.by[q.o];c=true}}}
