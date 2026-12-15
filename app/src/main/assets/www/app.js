@@ -417,7 +417,7 @@ function htmlOf(s){const r5=v=>Math.round(v*1e5)/1e5,names=new Set([s.plan,...s.
 <header><h1>${esc(D.t)}</h1><p>${esc(D.sub)}</p></header><div id="m"></div>
 <div class="lg"><span><b style="background:#1f9d55"></b>läbitud tänav</span><span><b style="background:#9aa5b1"></b>läbimata</span><span><b style="background:#2563eb"></b>sõidetud teekond</span><span><b style="background:#d1352b;width:10px;height:10px;border-radius:50%"></b>takistus</span></div>
 <table><tr><th>Kell</th><th>Tänav</th><th>Läbimine</th></tr>${D.ev.map(e=>`<tr><td>${esc(e[0])}</td><td>${esc(e[1])}</td><td>${esc(String(e[2]))}. läbimine${e[3]?' · '+esc(e[3]):''}</td></tr>`).join('')}</table>
-<script>const D=${J};const m=L.map('m');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);const all=[];
+<script>const D=${J};const m=L.map('m');const T1=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap, © CARTO'}).addTo(m),T2=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});L.control.layers({'Kaart':T1,'Satelliit':T2}).addTo(m);const all=[];
 for(const[h,n,g,a]of D.L){const o={color:h?'#1f9d55':'#9aa5b1',weight:h?6:4,opacity:h?.9:.6};(a?L.polygon(g,{...o,fillOpacity:.25}):L.polyline(g,o)).bindTooltip(n).addTo(m);all.push(...g)}
 if(D.trk.length>1){L.polyline(D.trk,{color:'#2563eb',weight:3,opacity:.8}).addTo(m);all.push(...D.trk)}
 for(const[la,lo,t]of D.ob)L.circleMarker([la,lo],{radius:7,color:'#fff',weight:2,fillColor:'#d1352b',fillOpacity:1}).bindTooltip(t).addTo(m);
